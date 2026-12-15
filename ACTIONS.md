@@ -57,3 +57,19 @@ See [specialist experiment and recovery history](PHASE_3_1.md).
 ## Final local prototype
 
 See [the decision brief](DECISION.md), [startup guide](README.md), [completion notes](COMPLETION.md) and [command history](RUNBOOK.md).
+
+## Interactive dashboard update
+
+- Updated app.py and added dashboard_views.py. The replay uses stored outcomes. Auto-play advances every four seconds. The sidebar offers presets and a fixed comparison model. The sensitivity chart applies the current gates and allows CSV export.
+- Added paired model comparisons, SQL search, outcome filtering, candidate explanations and session history with SQL downloads. Live generation uses the existing local API.
+- The first Streamlit test failed when reconstructing the segmented control. Changed the chart selector to a toggle. All seven project tests passed. The additional Streamlit interaction check exercised the four presets, replay navigation, auto-play, empty searches, preview, generation and history clearing.
+- With all workloads selected, Efficiency reproduced 77/143 and Quality reproduced 80/143. These exploratory policies use the same evaluation sample. The live loan-count check returned SELECT COUNT(*) FROM loan.
+
+PowerShell checks from the project directory
+
+~~~powershell
+.\.venv\Scripts\python.exe -m py_compile dashboard_views.py
+.\.venv\Scripts\python.exe -m unittest -q test_project
+.\start.ps1
+Invoke-RestMethod http://127.0.0.1:8517/_stcore/health
+~~~
