@@ -1,0 +1,106 @@
+{
+  "preview": {
+    "classifier": "Logistic",
+    "model": "qwen2.5:3b",
+    "reason": "Lowest median work within tolerance of the best eligible score.",
+    "candidates": [
+      {
+        "model": "qwen2.5:3b",
+        "score": 0.7856328250522742,
+        "work": 1293.0,
+        "seconds": 0.2716
+      },
+      {
+        "model": "qwen2.5:7b",
+        "score": 0.4039925050666451,
+        "work": 3094.0,
+        "seconds": 0.585
+      },
+      {
+        "model": "qwen2.5-coder:3b",
+        "score": 0.7907217478025529,
+        "work": 1296.0,
+        "seconds": 0.2775
+      },
+      {
+        "model": "qwen2.5-coder:7b",
+        "score": 0.8051469023997361,
+        "work": 3094.0,
+        "seconds": 0.5447
+      },
+      {
+        "model": "sqlcoder:7b",
+        "score": 0.6407980451261601,
+        "work": 3955.0,
+        "seconds": 0.9343
+      }
+    ]
+  },
+  "streamlit": "ok",
+  "draft": {
+    "classifier": "Logistic",
+    "model": "qwen2.5:3b",
+    "reason": "Lowest median work within tolerance of the best eligible score.",
+    "candidates": [
+      {
+        "model": "qwen2.5:3b",
+        "score": 0.7856328250522742,
+        "work": 1293.0,
+        "seconds": 0.2716
+      },
+      {
+        "model": "qwen2.5:7b",
+        "score": 0.4039925050666451,
+        "work": 3094.0,
+        "seconds": 0.585
+      },
+      {
+        "model": "qwen2.5-coder:3b",
+        "score": 0.7907217478025529,
+        "work": 1296.0,
+        "seconds": 0.2775
+      },
+      {
+        "model": "qwen2.5-coder:7b",
+        "score": 0.8051469023997361,
+        "work": 3094.0,
+        "seconds": 0.5447
+      },
+      {
+        "model": "sqlcoder:7b",
+        "score": 0.6407980451261601,
+        "work": 3955.0,
+        "seconds": 0.9343
+      }
+    ],
+    "sql": "SELECT COUNT(*) FROM loan",
+    "seconds": 0.3727,
+    "load_s": 0.0068026,
+    "input_tokens": 323,
+    "output_tokens": 6,
+    "stop": "stop"
+  },
+  "services": {
+    "status": "ready",
+    "databases": [
+      "california_schools",
+      "card_games",
+      "codebase_community",
+      "debit_card_specializing",
+      "european_football_2",
+      "financial",
+      "formula_1",
+      "student_club",
+      "superhero",
+      "thrombosis_prediction",
+      "toxicology"
+    ],
+    "models": [
+      "qwen2.5:3b",
+      "qwen2.5:7b",
+      "qwen2.5-coder:3b",
+      "qwen2.5-coder:7b",
+      "sqlcoder:7b"
+    ]
+  }
+}

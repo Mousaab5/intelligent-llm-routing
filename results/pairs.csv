@@ -1,0 +1,1359 @@
+﻿question_id,db_id,difficulty,question,evidence,model,reference_sql,transition,v1_sql,v1_correct,v1_error,v1_unique_rows,v1_seconds,v1_input_tokens,v1_output_tokens,v1_stop,v1_load_s,v2_sql,v2_correct,v2_error,v2_unique_rows,v2_seconds,v2_input_tokens,v2_output_tokens,v2_stop,v2_load_s
+25,california_schools,challenging,"I'm working on a story about campuses Los Angeles County opened during 2007 and the SAT participation they drew. What was the average number of SAT test takers per school across Los Angeles County schools that opened during 2007 and are run by a school district? Please give me that single number, rounded to two decimals. A few things to keep in mind: a county office of education counts as the school district for the schools it runs; ""opened during 2007"" means the opening date falls in calendar year 2007; and a school with no SAT record counts as zero test takers.",SAT test takers: the number of test takers recorded for the school.,qwen2.5:3b,"SELECT ROUND(SUM(COALESCE(sat.NumTstTakr, 0)) * 1.0 / COUNT(*), 2) AS avg_sat_test_takers FROM schools AS s LEFT JOIN satscores AS sat ON sat.cds = s.CDSCode WHERE s.County = 'Los Angeles' AND strftime('%Y', s.OpenDate) = '2007' AND (s.DOCType LIKE '%school district%' OR s.DOCType LIKE '%county office of education%')",mismatch -> error,"SELECT AVG(t1.NumTstTakr) AS Avg_SAT_Takers
+FROM (
+    SELECT cds, NumTstTakr
+    FROM satscores
+    WHERE rtype = 'SAT' AND dname LIKE 'Los Angeles County%'
+    AND cds IN (
+        SELECT cds
+        FROM schools
+        WHERE StatusType = 'Open' AND OpenDate BETWEEN '2007-01-01' AND '2007-12-31'
+    )
+) AS t1
+JOIN schools AS t2 ON t1.cds = t2.CDSCode
+WHERE t2.FundingType LIKE 'County Office of Ed%';",False,,1,1.3805,648,143,stop,0.0054893,"SELECT AVG(s.scores) AS Avg_SAT_Test_Takers
+FROM (
+    SELECT s.cds, s.enroll12, COUNT(*) AS scores
+    FROM satscores AS s
+    JOIN schools AS s ON s.cds = s.cds
+    WHERE s.cds IN (
+        SELECT cds
+        FROM schools
+        WHERE `OpenDate` BETWEEN '2007-01-01' AND '2007-12-31'
+    )
+    GROUP BY s.cds, s.enroll12
+) AS s
+WHERE s.enroll12 > 0
+GROUP BY s.enroll12
+HAVING COUNT(*) > 0
+ORDER BY s.enroll12 ASC",False,interrupted,,20.7807,947,156,stop,0.0058278
+4,california_schools,simple,What are the mailing street address and name of the school with the seventh-highest recorded average mathematics score?,,qwen2.5:3b,"SELECT sc.MailStreet, sc.School FROM satscores AS sat JOIN schools AS sc ON sc.CDSCode = sat.cds WHERE sat.rtype = 'S' AND sat.AvgScrMath IS NOT NULL ORDER BY sat.AvgScrMath DESC, sat.cds LIMIT 1 OFFSET 6",error -> error,"SELECT MailStreet, MailName FROM satscores WHERE rtype = 'M' AND NumTstTakr > ALL (SELECT NumTstTakr FROM satscores WHERE rtype = 'M') ORDER BY AvgScrMath DESC LIMIT 1",False,"near ""ALL"": syntax error",,0.4824,523,55,stop,0.0047008,"SELECT T1.`MailingStreet`, T1.`MailingName` FROM schools AS T1 JOIN satscores AS T2 ON T1.CDSCode = T2.cds WHERE T2.AvgScrMath = (SELECT MAX(T2.AvgScrMath) FROM satscores AS T2 JOIN schools AS T1 ON T1.CDSCode = T2.cds LIMIT 6) ORDER BY T2.AvgScrMath DESC LIMIT 1",False,no such column: T1.MailingStreet,,12.4791,824,96,stop,0.0112725
+3,california_schools,moderate,What is the ratio of merged Unified School District schools in Orange County to merged Elementary School District schools?,,qwen2.5:3b,SELECT CAST(SUM(CASE WHEN DOC = 54 THEN 1 ELSE 0 END) AS REAL) / SUM(CASE WHEN DOC = 52 THEN 1 ELSE 0 END) FROM schools WHERE StatusType = 'Merged' AND County = 'Orange',error -> error,"SELECT SUM(IIF(T2.SchoolType = 'Unified School District', 1, 0)) / SUM(IIF(T2.SchoolType = 'Elementary School District', 1, 0)) AS Ratio
+FROM schools AS T1
+JOIN schools AS T2 ON T1.CDSCode = T2.CDSCode
+WHERE T1.County = 'Orange'",False,no such column: T2.SchoolType,,0.6915,522,80,stop,0.004177,"SELECT (SUM(CASE WHEN s.SchoolType = 'Unified School District' THEN 1 ELSE 0 END) / SUM(CASE WHEN s.SchoolType IN ('Unified School District', 'Elementary School District') THEN 1 ELSE 0 END)) AS Ratio FROM schools AS s JOIN frpm AS f ON s.CDSCode = f.CDSCode WHERE s.County = 'Orange' AND f.EducationalOptionType = 'Merged' GROUP BY s.SchoolType",False,no such column: s.SchoolType,,12.3757,823,101,stop,0.0063429
+23,california_schools,challenging,"I'm looking at the schools that the State Board of Education directly runs or charters. Which individual school among them had the most students score at least 1500 on the SAT? Please give me that school's name and its administrator's email address. If two schools tie on that count, list both.",Schools run or chartered by the State Board of Education are identified by their district ownership type.,qwen2.5:3b,"SELECT T2.School, T2.AdmEmail1 FROM satscores AS T1 INNER JOIN schools AS T2 ON T1.cds = T2.CDSCode WHERE T2.DOCType = 'State Board of Education' AND T1.rtype = 'S' AND T1.NumGE1500 = (SELECT MAX(T3.NumGE1500) FROM satscores AS T3 INNER JOIN schools AS T4 ON T3.cds = T4.CDSCode WHERE T4.DOCType = 'State Board of Education' AND T3.rtype = 'S')",error -> error,"(SELECT s.School, s.AdmEmail1
+FROM schools s
+WHERE s.DOCType = 'SB' AND s.DOC = 'SB'
+GROUP BY s.School
+HAVING MAX(cds.NumTstTakr) = MAX((SELECT cds.NumTstTakr
+FROM cds
+JOIN schools s2 ON cds.cds = s2.CDSCode
+WHERE s2.DOCType = 'SB' AND s2.DOC = 'SB'
+GROUP BY s2.School)
+ORDER BY MAX(cds.NumTstTakr) DESC
+LIMIT 1)",False,Expected SELECT or WITH,,1.0801,584,125,stop,0.0052483,"SELECT s.AdmLName1 || ', ' || s.AdmFName1 AS SchoolName, s.AdmLName2 || ', ' || s.AdmFName2 AS AdminEmail2, s.AdmLName3, s.AdmFName3 FROM schools AS s JOIN satscores AS sa ON sa.cds = s.CDSCode WHERE sa.cds = s.CDSCode AND sa.rtype = 'SAT' AND sa.NumTstTakr > 0 AND sa.NumTstTakr = SUM(sa.NumTstTakr) OVER () AND sa.NumGE1500 > 0 AND sa.NumGE1500 = MAX(sa.NumGE1500) OVER () AND s.CharterSchool (Y/N) = 'Y' ORDER BY sa.AvgScrRead DESC LIMIT 1",False,"near ""("": syntax error",,21.8766,883,178,stop,0.0120001
+19,california_schools,challenging,"What is the lowest grade level at which any school in our district begins serving students? If several schools tie at the lowest grade, just report that single grade level for the whole district. Our district is NCES district ID 0632640.",'P' stands for preschool.,qwen2.5:3b,"SELECT T1.`Low Grade` AS lowest_grade FROM frpm AS T1 INNER JOIN schools AS T2 ON T1.CDSCode = T2.CDSCode WHERE T2.NCESDist = '0632640' ORDER BY (T1.`Low Grade` = 'P') DESC, (T1.`Low Grade` = 'K') DESC, CAST(T1.`Low Grade` AS INTEGER), T1.`Low Grade` LIMIT 1",error -> error,SELECT MIN(High_Grade) FROM frpm WHERE District_Code = 'P' AND County_Code = '0632640',False,no such column: High_Grade,,0.2955,561,31,stop,0.004202,SELECT MIN(`Low Grade`) FROM schools WHERE `NCES Dist` = '0632640',False,no such column: Low Grade,,3.2224,860,25,stop,0.0064406
+58,card_games,challenging,"Among card printings with no recorded power value or a variable power expression, what percentage have a French translation? Round to two decimals.",An asterisk anywhere in a power expression denotes variable power.,qwen2.5:3b,"SELECT ROUND(100.0 * (SELECT COUNT(DISTINCT c.uuid) FROM cards AS c JOIN foreign_data AS f ON f.uuid = c.uuid WHERE (c.power IS NULL OR c.power LIKE '%*%') AND f.language = 'French') / NULLIF((SELECT COUNT(*) FROM cards WHERE power IS NULL OR power LIKE '%*%'), 0), 2)",mismatch -> error,SELECT CAST(SUM(CASE WHEN t.language = 'fr' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM set_translations t JOIN cards c ON t.setCode = c.setCode WHERE c.power IS NULL OR c.power LIKE '%*%',False,,1,0.6462,531,60,stop,0.0054725,SELECT CAST(SUM(CASE WHEN t.language = 'fr' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM legalities AS l JOIN sets AS s ON l.uuid = s.uuid JOIN set_translations AS t ON s.id = t.setCode WHERE l.uuid IN (SELECT uuid FROM cards WHERE `power` LIKE '*%' OR `power` LIKE 'variable*') AND t.language = 'fr',False,no such column: s.uuid,,12.2344,830,93,stop,0.0081719
+49,card_games,simple,List the IDs of borderless card printings for which Card Kingdom lacks a regular-version listing or a foil-version listing.,,qwen2.5:3b,SELECT id FROM cards WHERE borderColor = 'borderless' AND (cardKingdomId IS NULL OR cardKingdomFoilId IS NULL) ORDER BY id,mismatch -> mismatch,SELECT id FROM cards WHERE borderColor IS NULL AND (cardKingdomId IS NULL OR cardKingdomFoilId IS NULL),False,,0,0.2632,517,27,stop,0.0039801,SELECT id FROM foreign_data WHERE uuid NOT IN (SELECT uuid FROM cards WHERE mtgoFoilId IS NOT NULL INTERSECT SELECT uuid FROM cards WHERE mtgoId IS NOT NULL) AND uuid NOT IN (SELECT uuid FROM cards WHERE cardKingdomFoilId IS NOT NULL INTERSECT SELECT uuid FROM cards WHERE cardKingdomId IS NOT NULL),False,,38922,9.1178,818,74,stop,0.0066858
+56,card_games,moderate,How many distinct card printings with no recorded power value or a variable power expression have at least one ruling mentioning 'triggered ability'?,An asterisk anywhere in a power expression denotes variable power.,qwen2.5:3b,SELECT Count(DISTINCT T1.id) FROM cards AS T1 INNER JOIN rulings AS T2 ON T1.uuid = T2.uuid WHERE (T1.power IS NULL OR T1.power LIKE '%*%') AND T2.text LIKE '%triggered ability%',error -> error,SELECT COUNT(DISTINCT T1.id) FROM sets AS T1 JOIN cards AS T2 ON T1.id = T2.setId JOIN legalities AS T3 ON T2.uuid = T3.uuid WHERE T2.power IS NULL OR T2.power LIKE '%*%' AND T3.format = 'Commander' AND T3.status = 'legal' AND T3.uuid = T2.uuid AND T2.uuid IN (SELECT uuid FROM cards WHERE rulings IN (SELECT uuid FROM rulings WHERE text LIKE '%triggered ability%')),False,no such column: rulings,,0.9498,532,109,stop,0.0060716,SELECT COUNT(DISTINCT T1.id) FROM sets AS T1 JOIN legalities AS T2 ON T1.id = T2.uuid JOIN foreign_data AS T3 ON T1.id = T3.uuid JOIN set_translations AS T4 ON T1.id = T4.uuid JOIN rulings AS T5 ON T1.id = T5.uuid WHERE T1.mcmId IS NULL OR T1.mcmId = '' AND T5.text LIKE '%triggered ability%',False,no such column: T4.uuid,,11.966,831,97,stop,0.0076379
+93,card_games,challenging,"Among the cards carrying the boros watermark that were printed in a foreign language, which card type is the most common, and how many of those cards have that type? If several types tie for the most, list all of them with their counts.","""Boros watermark"" refers to the guild watermark appearing on cards of the Boros guild; ""printed in a foreign language"" means the card was printed in any language other than English.",qwen2.5:3b,"WITH counted AS (SELECT T1.type AS card_type, COUNT(DISTINCT T1.uuid) AS card_count FROM cards AS T1 INNER JOIN foreign_data AS T2 ON T1.uuid = T2.uuid WHERE T1.watermark = 'boros' GROUP BY T1.type) SELECT card_type, card_count FROM counted WHERE card_count = (SELECT MAX(card_count) FROM counted) ORDER BY card_type",mismatch -> error,"SELECT types, COUNT(*) AS count FROM cards c JOIN set_translations st ON c.setCode = st.setCode WHERE watermark = 'Boros' AND st.language != 'en' GROUP BY types ORDER BY count DESC",False,,0,0.4037,581,44,stop,0.0041906,"SELECT t2.type, COUNT(*) FROM cards AS c JOIN legalities AS l ON l.uuid = c.uuid JOIN sets AS s ON s.id = c.set_id JOIN set_translations AS st ON st.id = s.id WHERE c.watermark = 'Boros' AND st.language != 'en' GROUP BY t2.type ORDER BY COUNT(*) DESC",False,no such column: t2.type,,9.0969,880,73,stop,0.0076069
+80,card_games,challenging,I've already looked at the heavy hitters in duel deck B (the 'b' deck). Now I want to check the light end: how many cards in duel deck B are not available in foil and have attack power below 3? Note that 'below 3' means strictly below 3 — a power of exactly 3 doesn't count.,,qwen2.5:3b,SELECT COUNT(*) AS card_count FROM cards WHERE duelDeck = 'b' AND hasFoil = 0 AND power IS NOT NULL AND power = TRIM(CAST(power AS INTEGER)) AND CAST(power AS REAL) < 3,error -> error,SELECT COUNT(*) FROM cards WHERE uuid IN (SELECT uuid FROM legalities WHERE format = 'duel-land') AND isFoil = 0 AND power < '3',False,no such column: isFoil,,0.349,564,37,stop,0.0047365,SELECT COUNT(*) FROM cards AS c JOIN legalities AS l ON l.uuid = c.uuid WHERE c.duelDeck = 'B' AND l.format = 'duel' AND l.status = 'legal' AND c.foil = 0 AND c.power < 3,False,no such column: c.foil,,7.0233,865,56,stop,0.0062004
+144,codebase_community,challenging,"What was the average reputation of users located in India who created a post in 2010? Please give me a single number rounded to two decimal places. Note: 'in 2010' means the calendar year 2010 based on the post's creation date, and any type of post counts. A user counts as located in India only if their location is actually India - a place that merely contains the word India (like the US state Indiana) doesn't count.",,qwen2.5:3b,"SELECT ROUND(AVG(u.Reputation), 2) AS avg_reputation FROM users u WHERE (trim(u.Location) = 'India' OR (instr(u.Location, ',') > 0 AND trim(substr(u.Location, instr(u.Location, ',') + 1)) = 'India')) AND u.Id IN (SELECT p.OwnerUserId FROM posts p WHERE p.CreaionDate >= '2010-01-01' AND p.CreaionDate < '2011-01-01')",error -> error,"SELECT ROUND(AVG(users.Reputation), 2) AS Average_Reputation
+FROM users
+WHERE users.Location = 'India' AND users.Id IN (
+    SELECT DISTINCT OwnerUserId
+    FROM posts
+    WHERE YEAR(posts.CreationDate) = 2010
+)",False,no such column: posts.CreationDate,,0.613,487,58,stop,0.0041916,"SELECT ROUND(AVG(users.Reputation), 2) FROM users JOIN posts ON users.Id = posts.OwnerUserId WHERE users.Location = 'India' AND strftime('%Y', posts.CreationDate) = '2010'",False,no such column: posts.CreationDate,,6.5373,788,47,stop,0.0074546
+124,codebase_community,moderate,"Give the text and author's display name for the latest ten comments on the post titled 'Analysing wind data with R', newest comment first.",,qwen2.5:3b,"SELECT c.Text, u.DisplayName FROM comments AS c JOIN posts AS p ON c.PostId = p.Id LEFT JOIN users AS u ON c.UserId = u.Id WHERE p.Title = 'Analysing wind data with R' ORDER BY c.CreationDate DESC, c.Id DESC LIMIT 10",error -> error,"SELECT Text, UserDisplayName FROM comments WHERE PostId IN (SELECT Id FROM posts WHERE Title = 'Analysing wind data with R' ORDER BY CreationDate DESC LIMIT 10) ORDER BY CreationDate DESC LIMIT 10",False,no such column: CreationDate,,0.4546,416,48,stop,0.0054972,"SELECT Text, UserDisplayName FROM comments WHERE PostId = (SELECT Id FROM posts WHERE Title = 'Analysing wind data with R' ORDER BY CreationDate DESC LIMIT 10) ORDER BY CreationDate DESC LIMIT 10",False,no such column: CreationDate,,1.9909,717,48,stop,0.0068811
+126,codebase_community,simple,"Among comments attached to existing posts with exactly one comment record in the data, how many have a score of zero?",,qwen2.5:3b,SELECT COUNT(*) FROM comments AS c JOIN posts AS p ON p.Id = c.PostId WHERE c.Score = 0 AND c.PostId IN (SELECT x.PostId FROM comments AS x GROUP BY x.PostId HAVING COUNT(*) = 1),error -> mismatch,SELECT COUNT(*) FROM comments WHERE PostId IN (SELECT PostId FROM comments GROUP BY PostId HAVING COUNT(commentId) = 1) AND Score = 0,False,no such column: commentId,,0.3258,409,35,stop,0.0047177,SELECT COUNT(*) FROM comments WHERE PostId IN (SELECT PostId FROM comments GROUP BY PostId HAVING COUNT(Id) = 1) AND Score = 0,False,,1,0.3165,710,34,stop,0.0049653
+125,codebase_community,challenging,"Among all posts by the user with the highest reputation, what percentage have a score above 50? Round to two decimal places.",,qwen2.5:3b,"SELECT ROUND(100.0 * SUM(CASE WHEN Score > 50 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM posts WHERE OwnerUserId IN ( SELECT Id FROM users WHERE Reputation = (SELECT MAX(Reputation) FROM users) )",error -> mismatch,"SELECT CAST(SUM(IIF(T2.Score > 50, 1, 0)) AS REAL) * 100 / COUNT(*) FROM posts AS T1 INNER JOIN votes AS T2 ON T1.Id = T2.PostId INNER JOIN users AS T3 ON T1.OwnerUserId = T3.Id WHERE T3.Reputation = (SELECT MAX(T4.Reputation) FROM users AS T4)",False,no such column: T2.Score,,0.7805,413,87,stop,0.0054213,SELECT CAST(SUM(CASE WHEN v.VoteTypeId = 2 THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM posts AS p JOIN users AS u ON p.OwnerUserId = u.Id JOIN votes AS v ON v.PostId = p.Id WHERE u.Reputation = (SELECT MAX(Reputation) FROM users) AND v.VoteTypeId = 2 AND p.Score > 50,False,,1,0.7907,714,90,stop,0.0055448
+127,codebase_community,challenging,"I'd like to gauge the standing of our United Kingdom contributor community on the site. Can you give me the combined reputation of the users based in the United Kingdom who have posted on the site, as a single total? Please write the country by its full name, ""United Kingdom"", and don't substitute abbreviations. I just need the one number, not a per-user list.",Reputation is the score the site assigns each user. A user who has posted owns at least one item in the site's post collection.,qwen2.5:3b,SELECT SUM(u.Reputation) AS combined_reputation FROM users u WHERE u.Location LIKE '%United Kingdom%' AND u.Id IN (SELECT p.OwnerUserId FROM posts p WHERE p.OwnerUserId IS NOT NULL),mismatch -> mismatch,"SELECT SUM(users.Reputation) AS Total_Reputation
+FROM users
+JOIN posts ON users.Id = posts.OwnerUserId
+WHERE users.Location = 'United Kingdom'",False,,1,0.3234,489,33,stop,0.0054797,SELECT SUM(u.Reputation) AS Total_Reputation FROM users AS u JOIN posts AS p ON u.Id = p.OwnerUserId WHERE u.Location = 'United Kingdom' GROUP BY u.Id,False,,72,0.3652,788,38,stop,0.0048343
+159,debit_card_specializing,challenging,"I'm reviewing customer 15621's fuel spending on the fleet card in 2013. What was their average fuel consumption per month, counting only the months in which they actually purchased fuel? Give me the single average value rounded to two decimal places.",,qwen2.5:3b,"SELECT ROUND(SUM(Consumption) / COUNT(*), 2) AS average_monthly_consumption FROM yearmonth WHERE CustomerID = 15621 AND Date BETWEEN '201301' AND '201312' AND Consumption > 0;",error -> error,"SELECT CAST(AVG(T2.Amount) AS REAL) / 12 AS Average_Consumption
+FROM transactions_1k AS T1
+JOIN customers AS T2 ON T1.CustomerID = T2.CustomerID
+JOIN yearmonth AS T3 ON T1.Date = T3.Date
+WHERE T2.CustomerID = '15621' AND T3.Date BETWEEN '2013-01-01' AND '2013-12-31'",False,no such column: T2.Amount,,0.956,218,105,stop,0.0044686,"SELECT ROUND(AVG(yearmonth.Consumption) / 12, 2) AS Average_Consumption_Per_Month FROM customers AS c JOIN yearmonth AS yearmonth ON c.CustomerID = yearmonth.CustomerID WHERE yearmonth.Date >= '2013-01-01' AND yearmonth.Date < '2014-01-01' AND c.CustomerID = 15621 GROUP BY YEAR(yearmonth.Date), MONTH(yearmonth.Date)",False,no such function: YEAR,,0.9226,519,103,stop,0.0057617
+152,debit_card_specializing,challenging,"How many customers who pay in EUR and had gas consumption in 2012 also had gas consumption in 2013? I just need a single number: the count of such customers. By 2012 and 2013 I mean those calendar years, and gas consumption in any month of the year counts.",,qwen2.5:3b,"SELECT COUNT(*) AS customers FROM (SELECT CustomerID FROM yearmonth WHERE SUBSTR(Date,1,4) = '2012' AND CustomerID IN (SELECT CustomerID FROM customers WHERE Currency = 'EUR') INTERSECT SELECT CustomerID FROM yearmonth WHERE SUBSTR(Date,1,4) = '2013')",mismatch -> error,"SELECT COUNT(DISTINCT T1.CustomerID) 
+FROM customers AS T1
+JOIN transactions_1k AS T2 ON T1.CustomerID = T2.CustomerID
+JOIN yearmonth AS T3 ON T3.CustomerID = T1.CustomerID
+WHERE T1.Currency = 'EUR' AND T3.Date BETWEEN '2012-01-01' AND '2012-12-31' AND T3.Date BETWEEN '2013-01-01' AND '2013-12-31'",False,,1,1.1078,232,122,stop,0.0049222,SELECT COUNT(DISTINCT t1.CustomerID) FROM transactions_1k AS t1 JOIN yearmonth AS t2 ON t1.CustomerID = t2.CustomerID JOIN yearmonth AS t3 ON t1.CustomerID = t3.CustomerID WHERE t2.Date BETWEEN '2012-01-01' AND '2012-12-31' AND t3.Date BETWEEN '2013-01-01' AND '2013-12-31' AND t2.Consumption > 0 AND t3.Consumption > 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price % 1 = 0 AND t1.Price > 0 AND t1.Price < 100 AND t1.Price %,False,incomplete input,,3.2719,533,384,length,0.0054838
+160,debit_card_specializing,challenging,"I want to compare how much a typical Czech-koruna-billed client spent versus a euro-billed client during 2012, to see whether the two currency segments behave differently. Please give me the difference between the average 2012 consumption of a CZK-paying customer and the average 2012 consumption of an EUR-paying customer, with the EUR average subtracted from the CZK average. Only include customers who had consumption in 2012 in each average, and the period is calendar year 2012. Just send me that one number, rounded to the nearest whole unit.",Consumption means the monthly consumption amount recorded per customer.,qwen2.5:3b,"WITH per_customer AS (SELECT CustomerID, SUM(Consumption) AS tot_2012 FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2012' GROUP BY CustomerID) SELECT ROUND(AVG(CASE WHEN c.Currency = 'CZK' THEN p.tot_2012 END) - AVG(CASE WHEN c.Currency = 'EUR' THEN p.tot_2012 END), 0) AS diff FROM customers AS c JOIN per_customer AS p ON c.CustomerID = p.CustomerID",mismatch -> mismatch,"SELECT (SUM(CASE WHEN T1.Currency = 'CZK' THEN T2.Consumption ELSE 0 END) - SUM(CASE WHEN T1.Currency = 'EUR' THEN T2.Consumption ELSE 0 END)) / 12 AS Difference
+FROM customers AS T1
+JOIN yearmonth AS T2
+ON T1.CustomerID = T2.CustomerID
+WHERE T1.Currency IN ('CZK', 'EUR')
+  AND T2.Date >= '2012-01-01' AND T2.Date < '2013-01-01'",False,,1,1.1607,299,129,stop,0.0057545,"SELECT ROUND(AVG(CASE WHEN T1.Currency = 'CZK' THEN T1.Consumption ELSE 0 END) - AVG(CASE WHEN T1.Currency = 'EUR' THEN T1.Consumption ELSE 0 END)) AS ConsumptionDifference FROM (SELECT T2.Currency, T1.Consumption FROM yearmonth AS T1 JOIN customers AS T2 ON T1.CustomerID = T2.CustomerID WHERE T1.Date >= '2012-01-01' AND T1.Date <= '2012-12-31') AS T1 WHERE T1.Currency = 'CZK' OR T1.Currency = 'EUR'",False,,1,1.2942,598,142,stop,0.0053175
+161,debit_card_specializing,challenging,"I'm sizing a premium offer for our heaviest corporate fuel buyers ahead of renewals. How many KAM-segment customers paying in CZK had total fuel consumption above 1 million (1,000,000) in calendar year 2013? I just need that number of customers.",KAM is one of our client segments.,qwen2.5:3b,SELECT COUNT(*) AS customer_count FROM (SELECT T2.CustomerID FROM customers AS T1 INNER JOIN yearmonth AS T2 ON T1.CustomerID = T2.CustomerID WHERE T1.Currency = 'CZK' AND T1.Segment = 'KAM' AND T2.Date LIKE '2013%' GROUP BY T2.CustomerID HAVING SUM(T2.Consumption) > 1000000),mismatch -> error,"SELECT COUNT(DISTINCT T1.CustomerID) 
+FROM customers AS T1 
+JOIN transactions_1k AS T2 ON T1.CustomerID = T2.CustomerID 
+JOIN yearmonth AS T3 ON T2.Date = T3.Date 
+WHERE T1.Segment = 'KAM' AND T1.Currency = 'CZK' AND T3.Date BETWEEN '2013-01-01' AND '2013-12-31' AND T2.Amount > 1000000",False,,1,1.0111,235,115,stop,0.0052243,SELECT COUNT(DISTINCT t1.CustomerID) FROM transactions_1k AS t1 JOIN customers AS c1 ON t1.CustomerID = c1.CustomerID JOIN yearmonth AS ym1 ON t1.CustomerID = ym1.CustomerID WHERE t1.Date >= '2013-01-01' AND t1.Date < '2014-01-01' AND c1.Segment = 'KAM' AND ym1.Consumption > 1000000 AND ym1.Currency = 'CZK',False,no such column: ym1.Currency,,1.0748,534,123,stop,0.0047405
+158,debit_card_specializing,challenging,"I want to see how much our busiest month grew from 2012 to 2013. What was the difference between our peak monthly total consumption in 2013 and our peak monthly total consumption in 2012, in consumption units, rounded to the nearest whole number? By total consumption in a calendar month I mean the consumption of the whole customer base that month, and the peak of a year is the calendar month with the highest total consumption in that year.",,qwen2.5:3b,"SELECT ROUND((SELECT SUM(Consumption) FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2013' GROUP BY SUBSTR(Date, 5, 2) ORDER BY SUM(Consumption) DESC LIMIT 1) - (SELECT SUM(Consumption) FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2012' GROUP BY SUBSTR(Date, 5, 2) ORDER BY SUM(Consumption) DESC LIMIT 1), 0) AS difference",mismatch -> mismatch,"SELECT 
+    CEIL(SUM(CASE WHEN T2.Date >= '2012-01-01' AND T2.Date < '2013-01-01' THEN T1.Amount ELSE 0 END) - 
+         SUM(CASE WHEN T2.Date >= '2013-01-01' AND T2.Date < '2014-01-01' THEN T1.Amount ELSE 0 END)) AS ConsumptionDifference
+FROM 
+    transactions_1k AS T1
+JOIN 
+    yearmonth AS T2 
+ON 
+    T1.CustomerID = T2.CustomerID",False,,1,1.2114,263,138,stop,0.005263,SELECT CEIL(SUM(CASE WHEN T2.Date >= '2012-01-01' AND T2.Date < '2013-01-01' THEN T1.Amount ELSE 0 END) - SUM(CASE WHEN T2.Date >= '2013-01-01' AND T2.Date < '2014-01-01' THEN T1.Amount ELSE 0 END)) AS Consumption_Difference FROM transactions_1k AS T1 JOIN yearmonth AS T2 ON T1.CustomerID = T2.CustomerID AND T1.Date = T2.Date,False,,1,1.1581,564,134,stop,0.0042656
+184,european_football_2,challenging,"I'm studying squad physical profiles in Serie A. For the 2008/2009 season and the 2015/2016 season of the Italian league, I'd like to know how many players appeared in matches that season (i.e. were listed in a match's lineup, including players who appeared in both seasons), and the average height of those players in centimeters, rounded to two decimals. One row per season with the season label, the count of players, and their average height.",A player appeared in a match if he is listed in that match's lineup (eleven home and eleven away players). Italian league = the league of the country Italy.,qwen2.5:3b,"WITH italy AS ( SELECT * FROM `Match` WHERE country_id = (SELECT id FROM Country WHERE name = 'Italy') AND season IN ('2008/2009','2015/2016') ), slots AS ( SELECT id, season, home_player_1 AS pid FROM italy UNION ALL SELECT id, season, home_player_2 FROM italy UNION ALL SELECT id, season, home_player_3 FROM italy UNION ALL SELECT id, season, home_player_4 FROM italy UNION ALL SELECT id, season, home_player_5 FROM italy UNION ALL SELECT id, season, home_player_6 FROM italy UNION ALL SELECT id, season, home_player_7 FROM italy UNION ALL SELECT id, season, home_player_8 FROM italy UNION ALL SELECT id, season, home_player_9 FROM italy UNION ALL SELECT id, season, home_player_10 FROM italy UNION ALL SELECT id, season, home_player_11 FROM italy UNION ALL SELECT id, season, away_player_1 FROM italy UNION ALL SELECT id, season, away_player_2 FROM italy UNION ALL SELECT id, season, away_player_3 FROM italy UNION ALL SELECT id, season, away_player_4 FROM italy UNION ALL SELECT id, season, away_player_5 FROM italy UNION ALL SELECT id, season, away_player_6 FROM italy UNION ALL SELECT id, season, away_player_7 FROM italy UNION ALL SELECT id, season, away_player_8 FROM italy UNION ALL SELECT id, season, away_player_9 FROM italy UNION ALL SELECT id, season, away_player_10 FROM italy UNION ALL SELECT id, season, away_player_11 FROM italy ), players AS ( SELECT DISTINCT season, pid FROM slots WHERE pid IS NOT NULL ) SELECT p.season, COUNT(*) AS n_players, ROUND(AVG(pl.height), 2) AS avg_height FROM players p JOIN Player pl ON pl.player_api_id = p.pid GROUP BY p.season ORDER BY p.season",error -> error,"SELECT T1.season, COUNT(T1.player_api_id) AS player_count, ROUND(AVG(T1.height)::numeric, 2) AS average_height
+FROM (
+  SELECT T2.player_api_id, T3.height
+  FROM Match AS T1
+  JOIN Team AS T2 ON T1.home_team_api_id = T2.team_api_id OR T1.away_team_api_id = T2.team_api_id
+  JOIN Team_Attributes AS T3 ON T2.team_fifa_api_id = T3.team_fifa_api_id
+  WHERE T1.season IN ('2008-2009', '2015-2016')
+  GROUP BY T1.id, T2.player_api_id, T3.height
+) AS T1
+GROUP BY T1.season",False,"unrecognized token: "":""",,1.7836,1379,172,stop,0.0053902,"SELECT T1.season, COUNT(T1.player_api_id) AS player_count, ROUND(AVG(T1.height)::numeric, 2) AS average_height FROM ( SELECT T2.player_api_id, T2.height FROM Player AS T2 JOIN Match AS T3 ON T2.player_api_id = T3.home_player_1 OR T2.player_api_id = T3.away_player_1 JOIN League AS T4 ON T4.id = T3.league_id JOIN Country AS T5 ON T5.id = T4.country_id WHERE T5.name = 'Italy' AND T3.season IN ('2008-2009', '2015-2016') ) AS T1 GROUP BY T1.season",False,"unrecognized token: "":""",,1.6239,1678,158,stop,0.0047211
+165,european_football_2,moderate,"List the ten players taller than 180 cm with the highest mean recorded heading accuracy, highest first. Break mean ties by player API ID.",,qwen2.5:3b,"SELECT p.player_name FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.height > 180 GROUP BY p.player_api_id, p.player_name ORDER BY AVG(a.heading_accuracy) DESC, p.player_api_id LIMIT 10",error -> error,"SELECT P.player_name FROM Player P JOIN Player_Attributes PA ON P.player_api_id = PA.player_api_id WHERE PA.headed_accuracy IS NOT NULL AND PA.headed_accuracy = (SELECT MAX(mean_headed_accuracy) FROM (SELECT AVG(heading_accuracy) AS mean_headed_accuracy, player_api_id FROM Player_Attributes WHERE heading_accuracy IS NOT NULL GROUP BY player_api_id) WHERE mean_headed_accuracy = (SELECT MAX(mean_headed_accuracy) FROM (SELECT AVG(heading_accuracy) AS mean_headed_accuracy, player_api_id FROM Player_Attributes WHERE heading_accuracy IS NOT NULL GROUP BY player_api_id))) AND P.height > 180 ORDER BY mean_headed_accuracy DESC, P.player_api_id ASC LIMIT 10",False,no such column: PA.headed_accuracy,,1.324,1267,150,stop,0.0042719,"SELECT P.player_name FROM Player AS P JOIN Player_Attributes AS PA ON P.player_api_id = PA.player_api_id WHERE PA.headed_accuracy IS NOT NULL AND PA.headed_accuracy = (SELECT MAX(mean_headed_accuracy) FROM (SELECT AVG(heading_accuracy) AS mean_headed_accuracy, player_api_id FROM Player_Attributes WHERE heading_accuracy IS NOT NULL GROUP BY player_api_id) WHERE mean_headed_accuracy = (SELECT MAX(mean_headed_accuracy) FROM (SELECT AVG(heading_accuracy) AS mean_headed_accuracy, player_api_id FROM Player_Attributes WHERE heading_accuracy IS NOT NULL GROUP BY player_api_id))) AND P.height > 180 ORDER BY mean_headed_accuracy DESC, P.player_api_id ASC LIMIT 10",False,no such column: PA.headed_accuracy,,1.3156,1568,152,stop,0.0052728
+186,european_football_2,challenging,"I'm reviewing home-match outcomes by lineup slot and want one number: across the whole player population, what is the average of the total home-team goals scored in the matches where a player appeared as the home team's third listed player? In other words, for each player, take all matches where they were the home team's third listed player and add up the home team's goals in those matches; give me the average of those totals over all players, rounded to two decimal places.",The home team's third listed player means the player recorded third in the home team's lineup for a match.,qwen2.5:3b,"SELECT ROUND(SUM(m.home_team_goal) * 1.0 / COUNT(DISTINCT p.player_api_id), 2) AS avg_home_goals_per_player FROM Player AS p LEFT JOIN Match AS m ON m.home_player_3 = p.player_api_id",mismatch -> error,SELECT AVG(T1.goal) FROM Match AS T1 JOIN Team AS T2 ON T1.home_team_api_id = T2.team_api_id JOIN Team_Attributes AS T3 ON T2.team_fifa_api_id = T3.team_fifa_api_id JOIN Player AS T4 ON T1.home_player_3 = T4.player_api_id WHERE T1.home_player_3 IN (SELECT home_player_3 FROM Match GROUP BY home_player_3 HAVING COUNT(*) > 1 AND COUNT(*) < 4) GROUP BY T1.home_player_3,False,,2,1.0314,1355,115,stop,0.004533,"SELECT AVG(TotalGoals) FROM (SELECT h.player_3 AS player_api_id, SUM(TG.home_team_goal) AS TotalGoals FROM HomeTeam AS h JOIN Match AS m ON h.match_api_id = m.id JOIN Team AS T ON h.home_team_api_id = T.team_api_id JOIN Player AS P ON h.player_3 = P.player_api_id JOIN Match_Attributes AS MA ON m.id = MA.match_api_id AND MA.player_api_id = P.player_api_id WHERE h.player_3 IS NOT NULL AND h.player_3 != '' GROUP BY h.player_3)",False,no such table: HomeTeam,,1.0716,1654,121,stop,0.004721
+167,european_football_2,challenging,"Between the tallest and shortest players, who has the higher average finishing attribute across his recorded assessments? Give the player's name.",,qwen2.5:3b,"SELECT p.player_name FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.height IN ((SELECT MAX(height) FROM Player), (SELECT MIN(height) FROM Player)) GROUP BY p.player_api_id, p.player_name ORDER BY AVG(a.finishing) DESC, p.player_api_id LIMIT 1",mismatch -> error,"SELECT P.player_name FROM Player AS P JOIN Player_Attributes AS PA ON P.player_api_id = PA.player_api_id WHERE P.player_api_id IN (
+    SELECT PA.player_api_id FROM Player_Attributes AS PA GROUP BY PA.player_api_id ORDER BY MAX(PA.date) DESC LIMIT 1
+) AND P.player_api_id IN (
+    SELECT PA.player_api_id FROM Player_Attributes AS PA GROUP BY PA.player_api_id ORDER BY MIN(PA.date) ASC LIMIT 1
+) GROUP BY P.player_api_id, P.player_name ORDER BY AVG(PA.overall_rating) DESC LIMIT 1",False,,0,1.1035,1262,124,stop,0.0043998,"SELECT p.player_name FROM Player AS p JOIN Player_Attributes AS pa ON p.player_api_id = pa.player_api_id WHERE p.height IN (MAX(height) OVER (), MIN(height) OVER ()) AND pa.overall_rating = (SELECT MAX(overall_rating) FROM Player_Attributes WHERE player_api_id = p.player_api_id) ORDER BY pa.finishing DESC LIMIT 1",False,misuse of window function MIN(),,0.6636,1563,76,stop,0.0041833
+169,european_football_2,challenging,By what percentage is Ariel Borysiuk's overall rating in his latest attribute record higher than Paulin Puel's latest overall rating? Round to two decimals.,,qwen2.5:3b,"WITH latest AS ( SELECT p.player_name, a.overall_rating, ROW_NUMBER() OVER (PARTITION BY p.player_api_id ORDER BY a.date DESC, a.id DESC) AS rn FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.player_name IN ('Ariel Borysiuk', 'Paulin Puel') ) SELECT ROUND(100.0 * (MAX(CASE WHEN player_name = 'Ariel Borysiuk' THEN overall_rating END) - MAX(CASE WHEN player_name = 'Paulin Puel' THEN overall_rating END)) / NULLIF(MAX(CASE WHEN player_name = 'Paulin Puel' THEN overall_rating END), 0), 2) FROM latest WHERE rn = 1",error -> error,"SELECT ROUND(((SELECT MAX(date), MAX(overall_rating) FROM Player_Attributes WHERE player_api_id = 'Ariel Borysiuk' PLAYER.player_api_id) - (SELECT MAX(date), MAX(overall_rating) FROM Player_Attributes WHERE player_api_id = 'Paulin Puel' PLAYER.player_api_id)) * 100 / (SELECT MAX(date), MAX(overall_rating) FROM Player_Attributes WHERE player_api_id = 'Paulin Puel' PLAYER.player_api_id), 2) AS percentage_increase FROM Player WHERE player_api_id IN ('Ariel Borysiuk', 'Paulin Puel')",False,"near ""PLAYER"": syntax error",,1.1526,1270,129,stop,0.0042351,"SELECT ROUND(100 * (SELECT MAX(`overall_rating`) FROM Player_Attributes AS pa1 WHERE pa1.player_fifa_api_id = 'Ariel Borysiuk' - Player.player_fifa_api_id / (SELECT MAX(`overall_rating`) FROM Player_Attributes AS pa2 WHERE pa2.player_fifa_api_id = 'Paulin Puel' - Player.player_fifa_api_id), 2) AS Percentage_Higher",False,"near "","": syntax error",,0.8107,1571,92,stop,0.0049725
+238,financial,challenging,"I want to know whether our small, healthy loans are concentrated in richer or poorer districts before we decide where to grow the small-loan business. Please give me one number: the average district salary, rounded to two decimals, across the districts where the accounts holding these loans are located. The cohort is loans with an approved amount below 100,000 that are still running without issues.",Loan status C means the contract is running with no problems so far. District average salary is the average salary recorded for a district.,qwen2.5:3b,"SELECT ROUND(AVG(d.A11), 2) AS average_district_salary FROM district d WHERE d.district_id IN (SELECT a.district_id FROM account a WHERE a.account_id IN (SELECT l.account_id FROM loan l WHERE l.amount < 100000 AND l.status = 'C'))",error -> error,"SELECT ROUND(AVG(d.AverageSalary), 2) AS Average_District_Salary
+FROM loan l
+JOIN account a ON l.account_id = a.account_id
+JOIN district d ON a.district_id = d.district_id
+WHERE l.status = 'C' AND l.amount < 100000",False,no such column: d.AverageSalary,,0.6845,422,68,stop,0.0043811,"SELECT ROUND(AVG(d.salary), 2) AS avg_salary
+FROM account AS a
+JOIN loan AS l ON a.account_id = l.account_id
+JOIN district AS d ON a.district_id = d.district_id
+WHERE l.amount < 100000 AND l.status = 'C'",False,no such column: d.salary,,0.6518,721,66,stop,0.0046875
+195,financial,simple,In which district did the female client born on 1976-01-29 open her account?,,qwen2.5:3b,SELECT DISTINCT d.A2 FROM client AS c JOIN disp AS x ON x.client_id = c.client_id JOIN account AS a ON a.account_id = x.account_id JOIN district AS d ON d.district_id = a.district_id WHERE c.gender = 'F' AND c.birth_date = '1976-01-29' ORDER BY d.A2,error -> error,SELECT T3.district_id FROM client AS T1 JOIN district AS T3 ON T1.district_id = T3.district_id JOIN account AS T2 ON T1.client_id = T2.client_id WHERE T1.gender = 'F' AND T1.birth_date = '1976-01-29',False,no such column: T2.client_id,,0.6362,340,70,stop,0.0047847,"SELECT T3.district_id FROM client AS T1 JOIN district AS T3 ON T1.district_id = T3.district_id JOIN account AS T4 ON T4.account_id = T1.account_id WHERE T1.gender = 'F' AND strftime('%Y', T1.birth_date) = '1976' AND strftime('%j', T1.birth_date) = '29' ORDER BY T4.date ASC LIMIT 1",False,no such column: T1.account_id,,0.7947,641,93,stop,0.0055322
+198,financial,moderate,"For accounts opened from 1995 through 2000 in East Bohemia districts, list each account ID and its statement-issuance frequency.",,qwen2.5:3b,"SELECT T1.account_id, T1.frequency FROM account AS T1 INNER JOIN district AS T2 ON T1.district_id = T2.district_id WHERE T2.A3 = 'east Bohemia' AND STRFTIME('%Y', T1.date) BETWEEN '1995' AND '2000'",mismatch -> mismatch,"SELECT account.account_id, account.frequency
+FROM account
+JOIN district ON account.district_id = district.district_id
+WHERE account.date BETWEEN '1995-01-01' AND '2000-12-31'
+AND district.A16 = 'East Bohemia'
+ORDER BY account.account_id",False,,0,0.6286,350,70,stop,0.0058165,"SELECT account.account_id, account.frequency FROM account
+JOIN district ON account.district_id = district.district_id
+WHERE district.A16 = 'East Bohemia' AND account.date BETWEEN '1995-01-01' AND '2000-12-31'
+GROUP BY account.account_id
+ORDER BY account.account_id",False,,0,0.6493,651,75,stop,0.0046518
+203,financial,challenging,"We're reviewing our first month of operations. Looking at the districts where we opened at least one account during that first month, which district had the largest population, and how many inhabitants does it have? If several districts tie for the largest population, list all of them with their populations.",The bank's first month of operation is the calendar month in which its earliest account was opened.,qwen2.5:3b,"WITH first_month AS (SELECT strftime('%Y-%m', MIN(date)) AS ym FROM account), first_month_districts AS (SELECT DISTINCT district_id FROM account WHERE strftime('%Y-%m', date) = (SELECT ym FROM first_month)), cohort AS (SELECT d.A2 AS district_name, CAST(d.A4 AS INTEGER) AS inhabitants FROM district d JOIN first_month_districts f ON d.district_id = f.district_id) SELECT district_name, inhabitants FROM cohort WHERE inhabitants = (SELECT MAX(inhabitants) FROM cohort)",mismatch -> error,"SELECT district.district_id, district.A16, COUNT(client.client_id) AS population
+FROM district
+JOIN account ON district.district_id = account.district_id
+JOIN client ON account.account_id = client.client_id
+WHERE account.date >= '2023-01-01' AND account.date < '2023-02-01'
+GROUP BY district.district_id, district.A16
+HAVING population = (
+    SELECT MAX(population2)
+    FROM (
+        SELECT COUNT(client.client_id) AS population2, district.district_id, district.A16
+        FROM district
+        JOIN account ON district.district_id = account.district_id
+        JOIN client ON account.account_id = client.client_id
+        WHERE account.date >= '2023-01-01' AND account.date < '2023-02-01'
+        GROUP BY district.district_id, district.A16
+    )
+)",False,,0,1.7865,391,206,stop,0.0036436,"WITH first_month AS (
+    SELECT MIN(`date`) AS first_month
+    FROM account
+)
+SELECT d.district_id, d.A2 || ' ' || d.A3 || ' ' || d.A4 || ' ' || d.A5 || ' ' || d.A6 || ' ' || d.A7 || ' ' || d.A8 || ' ' || d.A9 || ' ' || d.A10 || ' ' || d.A11 || ' ' || d.A12 || ' ' || d.A13 || ' ' || d.A14 || ' ' || d.A15 || ' ' || d.A16 AS district_name, COUNT(*) AS population
+FROM district AS d
+JOIN account AS a ON d.district_id = a.district_id
+JOIN first_month AS fm ON fm.first_month <= a.`date`
+GROUP BY d.district_id, d.A2, d.A3, d.A4, d.A5, d.A6, d.A7, d.A8, d.A9, d.A10, d.A11, d.A12, d.A13, d.A14, d.A15, d.A16
+HAVING COUNT(*) = (
+    SELECT COUNT(*)
+    FROM district AS d2
+    JOIN account AS a2 ON d2.district_id = a2.district_id
+    JOIN first_month AS fm2 ON fm2.first_month <= a2.`date`
+    GROUP BY d2.district_id, d2.A2, d2.A3, d2.A4, d2.A5, d2.A6, d2.A7, d2.A8, d2.A9, d2.A10, d2.A11, d2.A12, d2.A13, d2.A14",False,incomplete input,,3.2125,690,384,length,0.0047392
+235,financial,challenging,"I'd like a district-by-district picture of where our classic-card-holding account owners send money outside the bank. For every district, give me: the district name, the number of clients who own an account and hold a classic credit card, the number of external accounts at other banks those clients paid through outgoing payments, and the total amount of those outgoing payments. A district means the district of the branch where the owned account is held — not the client's home district — and each client and every outgoing payment from the account they own counts toward that account's branch district. Include every district, even ones with no such clients or no such outgoing payments (show zeros). Use the whole recorded payment history. Order by total amount paid from highest to lowest, and alphabetically by district name when totals tie. Don't round the totals.",An account owner is the client recorded as 'OWNER' on the account. An outgoing payment is a transaction recorded with type 'VYDAJ' (money paid out of the account). An external account is an account held at another bank to which the account holder sends money; the receiving bank together with the receiving account number identifies it.,qwen2.5:3b,"WITH holders AS ( SELECT dp.client_id, dp.account_id, a.district_id FROM card c JOIN disp dp ON dp.disp_id = c.disp_id AND dp.type = 'OWNER' JOIN account a ON a.account_id = dp.account_id WHERE c.type = 'classic' ) SELECT d.A2 AS district, COUNT(DISTINCT h.client_id) AS classic_card_holders, COUNT(DISTINCT t.account) AS external_accounts_paid, COALESCE(SUM(t.amount), 0) AS total_amount_paid FROM district d LEFT JOIN holders h ON h.district_id = d.district_id LEFT JOIN trans t ON t.account_id = h.account_id AND t.type = 'VYDAJ' AND t.account > 0 GROUP BY d.district_id, d.A2 ORDER BY total_amount_paid DESC, district ASC",error -> error,"SELECT 
+    d.A16 AS district_name,
+    COUNT(DISTINCT ca.client_id) AS client_count,
+    SUM(CASE WHEN t.bank IS NOT NULL AND t.account IS NOT NULL THEN 1 ELSE 0 END) AS external_account_count,
+    SUM(t.amount) AS total_outgoing_amount
+FROM 
+    account ca
+JOIN 
+    district d ON ca.district_id = d.district_id
+JOIN 
+    disp dis ON ca.account_id = dis.account_id
+JOIN 
+    client cl ON dis.client_id = cl.client_id
+JOIN 
+    trans t ON ca.account_id = t.account_id
+WHERE 
+    ca.type = 'KREDIT' AND t.type = 'VYDAJ' AND t.bank IS NOT NULL AND t.account IS NOT NULL
+GROUP BY 
+    d.A16
+ORDER BY 
+    total_outgoing_amount DESC, d.A16 ASC",False,no such column: ca.client_id,,1.6476,551,187,stop,0.0053564,"SELECT d.name, COUNT(DISTINCT ca.client_id) AS client_count, COUNT(DISTINCT o.trans_id) AS payment_count, SUM(o.amount) AS total_payment_amount
+FROM district AS d
+JOIN account AS a ON d.district_id = a.district_id
+JOIN client AS c ON a.account_id = c.account_id
+JOIN disp AS ca ON c.client_id = ca.client_id
+JOIN card AS cr ON ca.disp_id = cr.card_id
+JOIN trans AS o ON ca.account_id = o.account_id
+WHERE cr.type = 'CLASSIC' AND o.type = 'VYDAJ'
+GROUP BY d.district_id, d.name
+ORDER BY total_payment_amount DESC, d.name ASC",False,no such column: d.name,,1.3084,850,149,stop,0.0055026
+278,formula_1,challenging,"For my monthly recap I need the fastest pit stop made during any F1 race held in September 2016. Please tell me the driver's full name, the pit stop time, the name of the race where it happened, the circuit name, and the circuit location. If two or more pit stops share the fastest time, list each of them with its own driver, race, circuit name and circuit location.","By pit stop time I mean the elapsed time of a pit stop, from the car arriving at its pit to rejoining the race.",qwen2.5:3b,"WITH scope AS (SELECT ps.driverId, ps.duration, ps.milliseconds, r.raceId FROM pitStops ps JOIN races r ON r.raceId = ps.raceId WHERE r.date >= '2016-09-01' AND r.date < '2016-10-01') SELECT d.forename || ' ' || d.surname AS driver_name, s.duration AS pit_stop_time, r.name AS race_name, c.name AS circuit_name, c.location AS circuit_location FROM scope s JOIN drivers d ON d.driverId = s.driverId JOIN races r ON r.raceId = s.raceId JOIN circuits c ON c.circuitId = r.circuitId WHERE s.milliseconds = (SELECT MIN(milliseconds) FROM scope)",error -> error,"SELECT T3.forename, T3.surname, T4.time, T1.name, T1.location FROM pitStops AS T4 JOIN races AS T1 ON T4.raceId = T1.raceId JOIN drivers AS T3 ON T4.driverId = T3.driverId WHERE T4.time = (SELECT MIN(time) FROM pitStops WHERE raceId = T1.raceId AND year = 2016 AND month = 9) AND T1.year = 2016 AND T1.month = 9",False,no such column: T1.location,,1.1651,638,115,stop,0.0056854,"SELECT T1.driverRef AS ""full name"", T2.time AS ""pit stop time"", T3.name AS ""race name"", T4.name AS ""circuit name"", T4.location FROM pitStops AS T1 JOIN races AS T3 ON T1.raceId = T3.raceId JOIN circuits AS T4 ON T3.circuitId = T4.circuitId JOIN drivers AS T5 ON T1.driverId = T5.driverId WHERE T1.time = (SELECT MIN(time) FROM pitStops WHERE raceId = T3.raceId AND circuitId = T4.circuitId AND date(T3.date) = '2016-09-01' AND date(T4.date) = '2016-09-01') AND date(T3.date) = '2016-09-01' AND date(T4.date) = '2016-09-01' AND date(T3.date) BETWEEN '2016-09-01' AND '2016-09-30'",False,no such column: T1.driverRef,,2.0957,937,236,stop,0.0047759
+242,formula_1,moderate,"Which driver won the most recorded races? Give their first name, last name, nationality, and highest recorded driver-standings points total.",,qwen2.5:3b,"WITH wins AS (SELECT driverId, COUNT(*) AS win_count FROM results WHERE positionOrder = 1 GROUP BY driverId), winner AS (SELECT driverId FROM wins ORDER BY win_count DESC, driverId LIMIT 1) SELECT d.forename, d.surname, d.nationality, (SELECT MAX(s.points) FROM driverStandings AS s WHERE s.driverId = d.driverId) FROM winner AS w JOIN drivers AS d ON d.driverId = w.driverId",mismatch -> mismatch,"SELECT T3.forename, T3.surname, T3.nationality, MAX(T4.points) AS max_points FROM drivers AS T1 JOIN results AS T2 ON T1.driverId = T2.driverId JOIN constructorStandings AS T4 ON T2.constructorId = T4.constructorId JOIN constructors AS T5 ON T4.constructorId = T5.constructorId JOIN drivers AS T3 ON T2.driverId = T3.driverId GROUP BY T1.driverId ORDER BY max_points DESC LIMIT 1",False,,1,0.9388,555,106,stop,0.0044175,"SELECT T3.forename, T3.surname, T3.nationality, MAX(T4.points) AS max_points FROM drivers AS T3 JOIN results AS T1 ON T1.driverId = T3.driverId JOIN driverStandings AS T4 ON T4.raceId = T1.raceId AND T4.driverId = T3.driverId GROUP BY T3.driverId ORDER BY max_points DESC LIMIT 1",False,,1,0.7561,856,88,stop,0.0047435
+244,formula_1,challenging,What percentage of Japanese-driver race entries from 2007 through 2009 matched their race winner's recorded lap count? Round to two decimals.,,qwen2.5:3b,"SELECT ROUND(100.0 * SUM(CASE WHEN x.laps = (SELECT y.laps FROM results AS y WHERE y.raceId = x.raceId AND y.positionOrder = 1 ORDER BY y.resultId LIMIT 1) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM results AS x JOIN races AS r ON r.raceId = x.raceId JOIN drivers AS d ON d.driverId = x.driverId WHERE d.nationality = 'Japanese' AND r.year BETWEEN 2007 AND 2009",error -> error,"SELECT ROUND((COUNT(T2.driverId) * 100.0 / COUNT(T1.raceId))::numeric::decimal / 100, 2) AS percentage
+FROM races AS T1
+JOIN results AS T2 ON T1.raceId = T2.raceId
+JOIN drivers AS T3 ON T2.driverId = T3.driverId
+JOIN constructors AS T4 ON T2.constructorId = T4.constructorId
+WHERE T1.year IN (2007, 2008, 2009) AND T3.nationality = 'Japanese' AND T2.position = 1 AND T2.laps = (SELECT MAX(laps) FROM results WHERE raceId = T1.raceId AND position = 1)",False,"unrecognized token: "":""",,1.4566,560,166,stop,0.0042005,"SELECT CAST(SUM(CASE WHEN T2.driverId = T1.winner THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM races AS T1 JOIN results AS T2 ON T1.raceId = T2.raceId JOIN drivers AS T3 ON T2.driverId = T3.driverId JOIN constructors AS T4 ON T2.constructorId = T4.constructorId WHERE T3.nationality = 'Japanese' AND T1.year IN (2007, 2008, 2009) AND T2.position = 1 AND T1.winner = T2.driverId",False,no such column: T1.winner,,1.1911,861,138,stop,0.0047551
+292,formula_1,challenging,"For the 2017 Italian Grand Prix, I need the list of drivers who were eliminated after the first qualifying session. Give me one row per eliminated driver with their reference name, ordered by their first-segment time from slowest to fastest. If two eliminated drivers have the same first-segment time, list the one with the lower driverId first.",Eliminated after the first qualifying session means the driver took part in qualifying but did not go out in the second qualifying session.,qwen2.5:3b,"SELECT d.driverRef FROM qualifying q JOIN races r ON r.raceId = q.raceId JOIN drivers d ON d.driverId = q.driverId WHERE r.name = 'Italian Grand Prix' AND r.year = 2017 AND q.q1 IS NOT NULL AND (q.q2 IS NULL OR q.q2 = '') ORDER BY q.q1 DESC, d.driverId",error -> error,"SELECT DISTINCT T3.forename, T3.surname FROM qualifying AS T1 JOIN drivers AS T3 ON T1.driverId = T3.driverId JOIN results AS T2 ON T2.raceId = T1.raceId AND T2.driverId = T1.driverId WHERE T1.raceId = (SELECT raceId FROM races WHERE name = 'Italian Grand Prix' AND year = 2017) AND T1.stop = 1 AND T2.statusId = (SELECT statusId FROM status WHERE status = 'Eliminated') ORDER BY T1.time ASC, T3.driverId ASC",False,no such column: T1.stop,,1.1328,624,126,stop,0.0058812,"SELECT e.driverRef, e.firstSegmentTime FROM (SELECT q.driverId, q.firstSegmentTime FROM qualifying AS q JOIN results AS r ON q.driverId = r.driverId AND q.constructorId = r.constructorId WHERE q.round = 1 AND r.statusId = 10 ORDER BY q.firstSegmentTime, q.driverId ASC) AS e ORDER BY e.firstSegmentTime ASC, e.driverId ASC",False,no such column: q.firstSegmentTime,,0.7565,923,85,stop,0.0054406
+256,formula_1,challenging,"For the 2010 Formula 1 season, how many drivers did Lucas di Grassi qualify ahead of? I want a single number: the count of drivers he out-qualified over the whole season. By 'qualify ahead of' I mean recording a better qualifying position than that driver in the same race, with a lower position number being better. The 2010 season means the races held in the year 2010.",qualifying position: the starting slot a driver earns in the qualifying session before a race,qwen2.5:3b,SELECT COUNT(DISTINCT T2.driverId) AS drivers_qualified_ahead_of FROM qualifying AS T1 JOIN qualifying AS T2 ON T2.raceId = T1.raceId AND T2.position > T1.position JOIN drivers AS D ON D.driverId = T1.driverId JOIN races AS R ON R.raceId = T1.raceId WHERE D.forename = 'Lucas' AND D.surname = 'di Grassi' AND R.year = 2010;,error -> error,"SELECT COUNT(DISTINCT T2.driverId) AS qualifying_outside
+FROM qualifying AS T1
+JOIN drivers AS T2 ON T1.driverId = T2.driverId
+WHERE T1.year = '2010' AND T1.position < (SELECT position FROM qualifying WHERE driverId = 'Lucas di Grassi' AND year = '2010') AND T2.forename = 'Lucas' AND T2.surname = 'di Grassi'",False,no such column: T1.year,,0.8935,636,99,stop,0.0052015,SELECT COUNT(DISTINCT q.driverId) FROM qualifying AS q JOIN drivers AS d ON q.driverId = d.driverId WHERE q.position < (SELECT position FROM qualifying WHERE driverId = d.driverId AND raceId = q.raceId AND driverId = 'Lucas Di Grassi' AND raceId IN (SELECT raceId FROM races WHERE year = 2010)) AND d.driverId != 'Lucas Di Grassi' AND races.year = 2010 GROUP BY d.driverId,False,no such column: races.year,,0.94,935,106,stop,0.0055474
+309,student_club,challenging,"For our end-of-year report, I need one figure: the average number of members who attended each event that carried a budget line for advertising, covering every such event across the club's records regardless of when it took place. Please give it as a single number rounded to two decimal places.",A budget line for advertising means a budget entry whose category is advertising.,qwen2.5:3b,"WITH att AS (SELECT link_to_event, COUNT(DISTINCT link_to_member) AS members FROM attendance GROUP BY link_to_event) SELECT ROUND(AVG(COALESCE(att.members, 0)), 2) AS average_attendance FROM event AS T1 INNER JOIN budget AS T2 ON T2.link_to_event = T1.event_id AND T2.category = 'Advertisement' LEFT JOIN att ON att.link_to_event = T1.event_id",mismatch -> error,"SELECT AVG(T1.link_to_member) AS avg_attendance
+FROM attendance AS T1
+JOIN budget AS T2 ON T1.link_to_event = T2.link_to_event
+WHERE T2.category = 'advertising'",False,,1,0.503,372,47,stop,0.010676,SELECT AVG(T2.link_to_member) AS avg_members FROM budget AS T1 JOIN expense AS T2 ON T1.link_to_budget = T2.expense_id JOIN event AS T3 ON T1.link_to_event = T3.event_id WHERE T1.category = 'advertising' GROUP BY T3.event_id,False,no such column: T1.link_to_budget,,0.6294,671,65,stop,0.0047773
+299,student_club,moderate,Which closed events are tied for the highest ratio of total spending to total budget amount?,,qwen2.5:3b,"WITH ratios AS ( SELECT e.event_id, e.event_name, CAST(SUM(b.spent) AS DECIMAL(20,4)) / NULLIF(SUM(b.amount), 0) AS ratio FROM event AS e JOIN budget AS b ON b.link_to_event = e.event_id WHERE e.status = 'Closed' GROUP BY e.event_id, e.event_name HAVING SUM(b.amount) > 0 ) SELECT event_name FROM ratios WHERE ratio = (SELECT MAX(ratio) FROM ratios)",mismatch -> mismatch,"SELECT e.event_id, e.event_name, e.event_date, e.type, e.status, b.amount / b.amount AS ratio
+FROM event e
+JOIN budget b ON e.event_id = b.link_to_event
+WHERE e.status = 'closed'
+ORDER BY ratio DESC LIMIT 1",False,,0,0.541,318,59,stop,0.0042109,"SELECT e.event_name, e.event_date, e.type, e.status, b.amount / b.amount AS ratio
+FROM event AS e
+JOIN budget AS b ON e.event_id = b.link_to_event
+WHERE e.status = 'closed'
+GROUP BY e.event_id
+HAVING ratio = (SELECT MAX(amount / b.amount) FROM (
+    SELECT e.event_id, b.amount / b.amount AS ratio
+    FROM event AS e
+    JOIN budget AS b ON e.event_id = b.link_to_event
+    WHERE e.status = 'closed'
+))",False,,0,0.9743,619,114,stop,0.0046814
+297,student_club,simple,"What note was recorded for the fundraising proceeds received on September 14, 2019?",,qwen2.5:3b,SELECT notes FROM income WHERE source = 'Fundraising' AND date_received = '2019-09-14',error -> mismatch,SELECT T4.notes FROM income AS T1 JOIN member AS T2 ON T1.link_to_member = T2.member_id JOIN expense AS T3 ON T3.link_to_budget = T1.link_to_budget JOIN budget AS T5 ON T5.budget_id = T3.link_to_budget JOIN event AS T6 ON T6.event_id = T5.link_to_event JOIN zip_code AS T7 ON T7.zip_code.zip_code = T2.zip JOIN major AS T8 ON T8.major_id = T2.link_to_major WHERE T1.date_received = '2019-09-14' AND T1.source = 'fundraising',False,no such column: T4.notes,,1.2004,322,136,stop,0.0055677,SELECT T1.notes FROM income AS T1 JOIN member AS T2 ON T1.link_to_member = T2.member_id WHERE T1.date_received = '2019-09-14' AND T2.position = 'fundraiser',False,,0,0.4862,623,54,stop,0.0091336
+303,student_club,challenging,"I'm reviewing our roster against the catalog and want to see how much of the College of Humanities and Social Sciences' coverage our members actually hold, department by department. For each department in that college, give me: the department's name, the majors it offers, the majors held by at least one of our members, and the average members per major it offers, rounded to two decimals. Membership is as currently listed in the member records, and count a department as belonging to the college when any of its majors sits in the college.",College of Humanities and Social Sciences: one of the colleges that houses departments offering majors.,qwen2.5:3b,"SELECT m.department, COUNT(DISTINCT m.major_id) AS majors_offered, COUNT(DISTINCT mem.link_to_major) AS majors_held, ROUND(1.0 * COUNT(DISTINCT mem.member_id) / COUNT(DISTINCT m.major_id), 2) AS avg_members_per_major FROM major m LEFT JOIN member mem ON mem.link_to_major = m.major_id WHERE m.college = 'College of Humanities and Social Sciences' GROUP BY m.department",mismatch -> error,"SELECT m.department, m.major_name, COUNT(DISTINCT e.member_id) / COUNT(DISTINCT m.major_id) AS avg_members_per_major
+FROM major m
+JOIN member e ON m.major_id = e.link_to_major
+JOIN attendance a ON e.member_id = a.link_to_member
+JOIN event ev ON a.link_to_event = ev.event_id
+JOIN budget b ON ev.event_id = b.link_to_event
+JOIN zip_code zc ON zc.zip_code = e.zip
+WHERE m.department IN (
+    SELECT department
+    FROM major
+    WHERE college = 'College of Humanities and Social Sciences'
+) AND zc.state IN (
+    SELECT state
+    FROM zip_code
+    WHERE short_state IN ('NY', 'NJ')
+)
+GROUP BY m.department, m.major_name
+ORDER BY m.department, m.major_name",False,,2,1.5324,424,172,stop,0.0045278,"WITH department_major AS (
+    SELECT m.department, m.major_name
+    FROM major m
+    INNER JOIN department d ON m.department = d.department_name
+    INNER JOIN college c ON d.college = c.college_name
+    WHERE c.college_name = 'College of Humanities and Social Sciences'
+)
+SELECT dm.department, dm.major_name, COUNT(DISTINCT m.member_id) AS members_held, ROUND(COUNT(DISTINCT m.member_id) / COUNT(DISTINCT dm.major_name), 2) AS avg_members_per_major
+FROM department_major dm
+INNER JOIN member m ON dm.major_name = m.major_name
+GROUP BY dm.department, dm.major_name",False,no such table: department,,1.2673,723,139,stop,0.0058795
+320,student_club,challenging,"I'm putting together a recruitment report for the colleges and want to know which parts of the university our club's membership actually draws from. For every person on the roster-regardless of their position in the club-look at their major, and the college that houses the department offering that major. Which college or colleges do the most majors on our roster come from, and how many majors is that? If there's a tie at the top, give me every college tied at that count. Please list the colleges in alphabetical order by college name, and return just each college's name and its number of majors.",Major: a field of study offered by a department housed in a college.,qwen2.5:3b,"WITH cnt AS (SELECT mj.college AS college, COUNT(DISTINCT mj.major_id) AS majors FROM member m JOIN major mj ON mj.major_id = m.link_to_major GROUP BY mj.college) SELECT college, majors FROM cnt WHERE majors = (SELECT MAX(majors) FROM cnt) ORDER BY college",error -> error,"SELECT T3.college, COUNT(T3.college) AS num_majors
+FROM member
+JOIN major ON member.link_to_major = major.major_id
+JOIN college T3 ON major.department = T3.department
+GROUP BY T3.college
+ORDER BY T3.college ASC
+HAVING COUNT(T3.college) = (
+    SELECT MAX(num_majors)
+    FROM (
+        SELECT COUNT(T3.college) AS num_majors
+        FROM member
+        JOIN major ON member.link_to_major = major.major_id
+        JOIN college T3 ON major.department = T3.department
+        GROUP BY T3.college
+    )
+)",False,"near ""HAVING"": syntax error",,1.2651,436,137,stop,0.011033,"WITH roster AS (
+    SELECT DISTINCT link_to_member
+    FROM attendance
+)
+SELECT m.college, COUNT(DISTINCT m.major_name) AS num_majors
+FROM roster AS r
+JOIN member AS m ON r.link_to_member = m.link_to_member
+GROUP BY m.college
+ORDER BY m.college ASC
+LIMIT (SELECT COUNT(DISTINCT m.college) FROM roster AS r JOIN member AS m ON r.link_to_member = m.link_to_member GROUP BY m.college ORDER BY COUNT(DISTINCT m.major_name) DESC LIMIT 1)",False,no such column: m.college,,1.0571,735,118,stop,0.0056386
+378,superhero,challenging,"I'm preparing a report on Marvel's roster and want to gauge how heroic their catalogued heroes are. Among Marvel Comics superheroes whose civilian full name is documented, what percentage are good? Please give me just that single percentage, rounded to two decimal places. Note: the percentage should be taken over all Marvel Comics superheroes with a known full name - those whose moral alignment is unknown still count toward the total, just not as good.","Good refers to alignment = 'Good'. A full name means the hero's real-world civilian identity, i.e. an actual person's name such as 'Charles Chandler' or 'Richard Milhouse Jones'.",qwen2.5:3b,"SELECT ROUND(CAST(SUM(CASE WHEN T3.alignment = 'Good' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*), 2) AS percentage FROM superhero AS T1 INNER JOIN publisher AS T2 ON T1.publisher_id = T2.id LEFT JOIN alignment AS T3 ON T1.alignment_id = T3.id WHERE T2.publisher_name = 'Marvel Comics' AND T1.full_name IS NOT NULL AND T1.full_name <> '-'",error -> error,SELECT CAST(SUM(CASE WHEN T3.alignment = 'Good' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(T3.alignment) FROM superhero AS T1 INNER JOIN alignment AS T3 ON T1.alignment_id = T3.id INNER JOIN publisher AS T4 ON T4.id = T1.publisher_id INNER JOIN superhero AS T2 ON T2.id = T1.superhero_id INNER JOIN race AS T5 ON T5.id = T1.race_id INNER JOIN gender AS T6 ON T6.id = T1.gender_id INNER JOIN colour AS T7 ON T7.id = T1.eye_colour_id INNER JOIN colour AS T8 ON T8.id = T1.hair_colour_id INNER JOIN colour AS T9 ON T9.id = T1.skin_colour_id WHERE T2.full_name IS NOT NULL AND T4.publisher_name = 'Marvel Comics',False,no such column: T1.superhero_id,,1.7083,391,186,stop,0.0057839,SELECT CAST(SUM(CASE WHEN a.alignment = 'Good' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM superhero AS s JOIN alignment AS a ON s.alignment_id = a.id JOIN superpower AS sp ON s.superhero_id = sp.hero_id WHERE s.full_name IS NOT NULL,False,no such column: s.superhero_id,,0.6855,690,69,stop,0.0050386
+338,superhero,moderate,What known full names belong to superheroes tied for the highest strength attribute value?,,qwen2.5:3b,SELECT DISTINCT s.full_name FROM superhero AS s JOIN hero_attribute AS ha ON ha.hero_id = s.id JOIN attribute AS a ON a.id = ha.attribute_id WHERE a.attribute_name = 'Strength' AND ha.attribute_value = ( SELECT MAX(ha2.attribute_value) FROM hero_attribute AS ha2 JOIN attribute AS a2 ON a2.id = ha2.attribute_id WHERE a2.attribute_name = 'Strength' ) AND s.full_name IS NOT NULL AND s.full_name <> '-' ORDER BY s.full_name ASC,error -> mismatch,SELECT full_name FROM superhero WHERE id IN (SELECT hero_id FROM hero_attribute WHERE attribute_value = (SELECT MAX(attribute_value) FROM hero_attribute WHERE attribute = 'strength')) ORDER BY full_name,False,no such column: attribute,,0.3726,280,39,stop,0.0053108,SELECT T3.full_name FROM attribute AS T1 JOIN hero_attribute AS T2 ON T1.id = T2.attribute_id JOIN superhero AS T3 ON T2.hero_id = T3.id WHERE T1.attribute_name = 'Strength' GROUP BY T3.full_name ORDER BY T2.attribute_value DESC LIMIT 1,False,,1,0.5871,581,65,stop,0.0047223
+355,superhero,challenging,"What is the average weight in kilograms of the DC Comics heroes whose eye colour is also shared by at least one Marvel Comics hero? Leave out any heroes whose weight is unknown, round the result to the nearest kilogram, and treat 'No Colour' as an eye colour like any other when matching between publishers. I just want that single number.",,qwen2.5:3b,SELECT ROUND(AVG(CASE WHEN s.weight_kg > 0 THEN s.weight_kg END)) AS average_weight_kg FROM superhero AS s JOIN publisher AS p ON s.publisher_id = p.id WHERE p.publisher_name = 'DC Comics' AND s.eye_colour_id IN (SELECT s2.eye_colour_id FROM superhero AS s2 JOIN publisher AS p2 ON s2.publisher_id = p2.id WHERE p2.publisher_name = 'Marvel Comics'),mismatch -> error,"SELECT ROUND(AVG(T1.weight_kg)) AS average_weight
+FROM superhero AS T1
+JOIN colour AS T2 ON T1.eye_colour_id = T2.id
+WHERE T1.publisher_id = (SELECT id FROM publisher WHERE publisher_name = 'DC Comics')
+AND T1.publisher_id IN (SELECT id FROM publisher WHERE publisher_name = 'Marvel Comics')
+AND T2.colour != 'No Colour'",False,,1,0.7723,334,85,stop,0.0052868,SELECT ROUND(AVG(e.weight_kg)) AS avg_weight FROM superhero AS e JOIN eye_colour AS o ON e.eye_colour_id = o.id WHERE e.publisher_id = (SELECT publisher_id FROM superhero WHERE publisher_id = (SELECT id FROM publisher WHERE publisher_name = 'Marvel Comics') INTERSECT SELECT publisher_id FROM superhero WHERE publisher_id = (SELECT id FROM publisher WHERE publisher_name = 'DC Comics')) GROUP BY e.weight_kg HAVING e.eye_colour_id IN (SELECT eye_colour_id FROM eye_colour WHERE publisher_id = (SELECT id FROM publisher WHERE publisher_name = 'Marvel Comics') INTERSECT SELECT eye_colour_id FROM eye_colour WHERE publisher_id = (SELECT id FROM publisher WHERE publisher_name = 'DC Comics')),False,no such table: eye_colour,,1.2878,635,148,stop,0.0052818
+353,superhero,challenging,"Hey, following up on my count of the God / Eternal heroes – among those who are male, what's the average number of superpowers per hero? Just give me the average rounded to two decimal places.",A superpower is any power linked to a hero.,qwen2.5:3b,"WITH power_counts AS (SELECT s.id, (SELECT COUNT(*) FROM hero_power AS hp WHERE hp.hero_id = s.id) AS power_count FROM superhero AS s INNER JOIN race AS r ON s.race_id = r.id INNER JOIN gender AS g ON s.gender_id = g.id WHERE r.race = 'God / Eternal' AND g.gender = 'Male') SELECT ROUND(AVG(power_count), 2) AS average_superpowers FROM power_counts",error -> error,"SELECT ROUND(AVG(num_superpowers), 2) AS average_superpowers
+FROM (
+  SELECT h.hero_id, COUNT(sp.power_id) AS num_superpowers
+  FROM superhero h
+  JOIN hero_power hp ON h.id = hp.hero_id
+  JOIN superpower sp ON hp.power_id = sp.id
+  JOIN gender g ON h.gender_id = g.id
+  JOIN alignment a ON h.alignment_id = a.id
+  WHERE g.gender_id = 2 AND a.alignment_id = 1
+  GROUP BY h.hero_id
+)",False,no such column: h.hero_id,,1.0348,317,114,stop,0.0063268,SELECT CAST(SUM(CASE WHEN T2.power_id IS NOT NULL THEN 1 ELSE 0 END) AS REAL) / COUNT(T1.hero_id) * 100 AS avg_superpowers FROM superhero AS T1 JOIN hero_power AS T2 ON T1.hero_id = T2.hero_id WHERE T1.gender_id = 1 GROUP BY T1.hero_id ORDER BY avg_superpowers DESC,False,no such column: T1.hero_id,,0.7271,616,83,stop,0.0048378
+366,superhero,challenging,I'm putting together a physical profile of the green-skinned villain corner of the universe for a fan wiki page. Could you tell me the average height in centimetres and the average weight in kilograms of the green-skinned villains? Please average only over the characters whose measurement is actually on record - a character with no recorded height or weight shouldn't drag the average down - and round each average to two decimals. I just need those two numbers.,"By 'villain' I mean a character whose alignment is Bad, and by 'green-skinned' I mean a character whose skin colour is Green. Height in centimetres and weight in kilograms are the character's height_cm and weight_kg as commonly understood physical measurements.",qwen2.5:3b,"SELECT ROUND(AVG(CASE WHEN T1.height_cm > 0 THEN T1.height_cm END), 2) AS avg_height_cm, ROUND(AVG(CASE WHEN T1.weight_kg > 0 THEN T1.weight_kg END), 2) AS avg_weight_kg FROM superhero AS T1 INNER JOIN alignment AS T2 ON T1.alignment_id = T2.id INNER JOIN colour AS T3 ON T1.skin_colour_id = T3.id WHERE T2.alignment = 'Bad' AND T3.colour = 'Green'",mismatch -> mismatch,"SELECT ROUND(AVG(CASE WHEN h.height_cm IS NOT NULL THEN h.height_cm ELSE 0 END) / COUNT(CASE WHEN h.height_cm IS NOT NULL THEN 1 END), 2) AS average_height, ROUND(AVG(CASE WHEN h.weight_kg IS NOT NULL THEN h.weight_kg ELSE 0 END) / COUNT(CASE WHEN h.weight_kg IS NOT NULL THEN 1 END), 2) AS average_weight
+FROM superhero h
+WHERE h.skin_colour_id = (SELECT id FROM colour WHERE colour = 'Green') AND h.alignment_id = (SELECT id FROM alignment WHERE alignment = 'Bad')",False,,1,1.1919,411,130,stop,0.0041708,"SELECT ROUND(AVG(height_cm), 2), ROUND(AVG(weight_kg), 2) 
+FROM superhero 
+WHERE skin_colour_id = (SELECT id FROM colour WHERE colour = 'Green') 
+AND height_cm IS NOT NULL AND weight_kg IS NOT NULL",False,,1,0.5146,710,55,stop,0.0047018
+441,thrombosis_prediction,challenging,"I need to find lupus patients with liver lab abnormalities. Can you give me the ID and sex of every patient who has at least one total bilirubin (T-BIL) result at or above the upper normal limit of 1.2 mg/dL, and who has a confirmed diagnosis of systemic lupus erythematosus (SLE)? SLE counts if it's among the patient's confirmed diagnoses, even when other diseases are diagnosed or suspected alongside it, but a suspected SLE alone doesn't count. The diagnosis should be the patient's overall diagnosis, not something noted at a single examination. Please order results by sex, then patient ID, and return only the ID and sex.","T-BIL: total bilirubin; SLE: systemic lupus erythematosus; susp.: suspected, not a confirmed diagnosis",qwen2.5:3b,"SELECT p.ID, p.SEX FROM Patient AS p WHERE p.ID IN (SELECT ID FROM Laboratory WHERE ""T-BIL"" >= 1.2) AND instr(',' || REPLACE(p.Diagnosis, ' ', '') || ',', ',' || 'SLE' || ',') > 0 ORDER BY p.SEX, p.ID;",error -> error,"SELECT P.ID, P SEX FROM Patient AS P JOIN Examination AS E ON P.ID = CAST(E.ID AS INTEGER) JOIN Laboratory AS L ON E.ID = L.ID WHERE P.Diagnosis = 'Systemic Lupus Erythematosus' AND P.ID IN (SELECT DISTINCT ID FROM Examination WHERE T-BIL >= 1.2) AND P.ID IN (SELECT DISTINCT ID FROM Examination WHERE Diagnosis = 'Systemic Lupus Erythematosus') ORDER BY P SEX, P.ID",False,"near ""SEX"": syntax error",,1.0164,453,102,stop,0.0045863,"SELECT P.ID, P.SEX FROM Patient AS P JOIN Laboratory AS L ON P.ID = L.ID WHERE L.T-BIL >= 1.2 AND P.Diagnosis IN ('SLE', 'sus:SLE') ORDER BY P.SEX, P.ID",False,no such column: L.T,,0.5745,752,54,stop,0.0052065
+384,thrombosis_prediction,moderate,How many distinct patients with a triglyceride result of at least 200 were older than 50 on 2026-10-09?,,qwen2.5:3b,SELECT COUNT(*) FROM Patient AS p WHERE p.Birthday < '1976-10-09' AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.TG >= 200),error -> mismatch,SELECT DISTINCT P.ID FROM Patient AS P JOIN Laboratory AS L ON P.ID = Patient.ID WHERE L.TG >= 200 AND JULIANDAY('2026-10-09') - JULIANDAY(P.Birthday) > 1825 AND P.ID NOT IN (SELECT DISTINCT Patient.ID FROM Examination),False,no such column: Patient.ID,,0.709,317,74,stop,0.0066739,"SELECT COUNT(DISTINCT P.ID) FROM Patient AS P JOIN Laboratory AS L ON P.ID = L.ID WHERE L.TG >= 200 AND strftime('%Y', '2026-10-09' - P.Birthday) > 50",False,,1,0.522,618,58,stop,0.0040526
+385,thrombosis_prediction,challenging,"List patient IDs, sex, and completed age on 2026-10-09 for patients with at least one laboratory record showing glucose at least 180 and total cholesterol below 250.",,qwen2.5:3b,"SELECT p.ID, p.SEX, (CAST(SUBSTR(CAST('2026-10-09' AS CHAR(10)), 1, 4) AS DECIMAL(4,0)) - CAST(SUBSTR(CAST(p.Birthday AS CHAR(10)), 1, 4) AS DECIMAL(4,0)) - CASE WHEN SUBSTR(CAST('2026-10-09' AS CHAR(10)), 6, 5) < SUBSTR(CAST(p.Birthday AS CHAR(10)), 6, 5) THEN 1 ELSE 0 END) AS age FROM Patient AS p WHERE p.Birthday IS NOT NULL AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.GLU >= 180 AND l.`T-CHO` < 250) ORDER BY p.ID",error -> error,"SELECT P.ID, P SEX, TIMESTAMPDIFF(YEAR, P.BIRTHDAY, '2026-10-09') AS Completed_Age
+FROM Patient P
+WHERE P.ID IN (
+    SELECT L.PID
+    FROM Laboratory L
+    WHERE L.ID = P.ID AND L.T-CHO < 250 AND L.GLU >= 180
+)
+GROUP BY P.ID",False,no such column: P,,0.7922,327,87,stop,0.0061412,"SELECT P.ID, P.SEX, TIMESTAMPDIFF(YEAR, P.Birthday, `2026-10-09`) AS Completed_Age FROM Patient AS P JOIN Laboratory AS L ON P.ID = L.ID WHERE P.ID IN (SELECT DISTINCT L.Patient_ID FROM Laboratory AS L WHERE L.DEGU >= 180 AND L.T-CHO < 250 AND L.Date = `2026-10-09`) ORDER BY P.ID",False,no such column: YEAR,,0.8838,628,102,stop,0.0041655
+467,thrombosis_prediction,challenging,"I'm preparing a case series on early renal involvement and need to size my cohort. How many patients were under age 50 on the day of a laboratory test performed between 1 January 1981 and 31 December 1986 inclusive, had a platelet count from 100 through 400 at that test, and showed proteinuria at that test? Age means completed years on the day of the test, so under 50 is strictly below 50. The platelet range is inclusive. I just need the number of patients satisfying all conditions.","A patient showed proteinuria at a test when that test's dipstick reading reports protein: a dash or zero means no protein was found, a number is the amount of protein found, TR stands for trace protein, and a reading written in percent signs is the dipstick saturated, the strongest reading.",qwen2.5:3b,"SELECT COUNT(DISTINCT p.ID) AS patient_count FROM Patient AS p JOIN Laboratory AS l ON l.ID = p.ID WHERE SUBSTR(l.Date, 1, 4) BETWEEN '1981' AND '1986' AND l.PLT BETWEEN 100 AND 400 AND p.Birthday IS NOT NULL AND (CAST(SUBSTR(l.Date, 1, 4) AS INTEGER) - CAST(SUBSTR(p.Birthday, 1, 4) AS INTEGER) - CASE WHEN SUBSTR(l.Date, 6, 5) < SUBSTR(p.Birthday, 6, 5) THEN 1 ELSE 0 END) < 50 AND l.""U-PRO"" IS NOT NULL AND l.""U-PRO"" NOT IN ('-', '0')",error -> error,"SELECT COUNT(DISTINCT T1.ID) 
+FROM Examination AS T1
+JOIN Patient AS T2 ON T1.ID = T2.ID
+JOIN Laboratory AS T3 ON T1.ID = T3.ID
+WHERE T1.LAC BETWEEN 100 AND 400
+AND T1.LAC > 0
+AND T1.Symptoms LIKE '%TR%' OR T1.Symptoms LIKE '%%'
+AND T2.Birthday <= '1981-01-01' AND T2.Birthday >= '1986-12-31'
+AND strftime('%Y', T1.Examination_Date) - strftime('%Y', T2.Birthday) < 50",False,no such column: T1.Examination_Date,,1.3756,463,150,stop,0.0053036,"SELECT COUNT(DISTINCT e.ID) FROM Examination AS e JOIN Patient AS p ON e.ID = p.ID JOIN Laboratory AS l ON e.ID = l.ID WHERE e.Diagnosis LIKE '%proteinuria%' AND e.Date BETWEEN '1981-01-01' AND '1986-12-31' AND l.PLT BETWEEN 100 AND 400 AND p.SEX = 'F' AND p.SEX = 'M' AND strftime('%Y', e.Examination_Date) - strftime('%Y', p.Birthday) < 50",False,no such column: e.Date,,1.0972,762,124,stop,0.0042126
+457,thrombosis_prediction,challenging,"For patients with at least one red-blood-cell result below 3.5 (RBC), I need a breakdown by care setting: how many patients were admitted to the hospital (+) versus followed at the outpatient clinic (-), and the average completed age of each group on 2026-10-09, rounded to one decimal place. Age means completed years on 2026-10-09.","Red-blood-cell result below 3.5 (RBC); admission status + marks a patient admitted to the hospital, - marks a patient followed at the outpatient clinic.",qwen2.5:3b,"SELECT p.Admission AS care_setting, COUNT(*) AS patient_count, ROUND(AVG(CAST(strftime('%Y','2026-10-09') AS INTEGER) - CAST(strftime('%Y', p.Birthday) AS INTEGER) - CASE WHEN strftime('%m-%d', '2026-10-09') < strftime('%m-%d', p.Birthday) THEN 1 ELSE 0 END), 1) AS average_age FROM Patient AS p WHERE p.Admission IN ('+','-') AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.RBC < 3.5) GROUP BY p.Admission ORDER BY p.Admission",error -> error,"SELECT 
+    CASE 
+        WHEN Admission = '+' THEN 'hospital'
+        ELSE 'outpatient'
+    END AS Care_Setting,
+    COUNT(*) AS Patient_Count,
+    ROUND(AVG(YEAR(2026-10-09 - Birthday)), 1) AS Average_Completed_Age
+FROM 
+    Patient
+WHERE 
+    ID IN (
+        SELECT 
+            Patient.ID
+        FROM 
+            Patient
+            JOIN Examination ON Patient.ID = Patient.ID
+            JOIN Laboratory ON Patient.ID = Laboratory.ID
+        WHERE 
+            Laboratory.RBC < 3.5
+    )
+GROUP BY 
+    Care_Setting",False,no such function: YEAR,,1.223,403,131,stop,0.0042032,"WITH patient_details AS (
+  SELECT
+    p.ID,
+    p.SEX,
+    p.Birthday,
+    p.Diagnosis,
+    p.Admission,
+    p.First_Date,
+    COUNT(e.ID) AS num_exams,
+    SUM(CASE WHEN e.RBC < 3.5 THEN 1 ELSE 0 END) AS num_low_rbc
+  FROM Patient AS p
+  LEFT JOIN Examination AS e ON p.ID = e.Patient_ID
+  GROUP BY p.ID
+)
+SELECT
+  p.Admission AS care_setting,
+  ROUND(AVG(CASE WHEN p.SEX = 'F' THEN 0.5 * (2026 - YEAR(p.Birthday)) ELSE 0.5 * (2026 - YEAR(p.Birthday)) END), 1) AS avg_age_females,
+  ROUND(AVG(CASE WHEN p.SEX = 'M' THEN 0.5 * (2026 - YEAR(p.Birthday)) ELSE 0.5 * (2026 - YEAR(p.Birthday)) END), 1) AS avg_age_males
+FROM patient_details AS p
+GROUP BY p.care_setting",False,no such column: p.First_Date,,2.0769,702,242,stop,0.0057336
+483,toxicology,challenging,"For the carcinogenic molecules in the toxicology database, how many carbon-carbon bonds are there of each bond type (single, double, and triple)? Please give me the bond type and the corresponding count.","A molecule labelled '+' is carcinogenic. Bond types are recorded as follows: a single bond as '-', a double bond as '=', and a triple bond as '#'. A carbon-carbon bond is a bond whose two bonded atoms are both carbon.",qwen2.5:3b,"SELECT b.bond_type, COUNT(DISTINCT c.bond_id) AS bond_count FROM connected c JOIN atom a1 ON a1.atom_id = c.atom_id JOIN atom a2 ON a2.atom_id = c.atom_id2 JOIN bond b ON b.bond_id = c.bond_id JOIN molecule m ON m.molecule_id = b.molecule_id WHERE a1.element = 'c' AND a2.element = 'c' AND m.label = '+' GROUP BY b.bond_type ORDER BY b.bond_type;",error -> error,"SELECT bond.bond_type, COUNT(*) AS bond_count
+FROM bond
+JOIN connected ON bond.bond_id = connected.bond_id
+JOIN atom ON atom.atom_id = connected.atom_id OR atom.atom_id = connected.atom_id2
+JOIN molecule ON molecule.molecule_id = bond.molecule_id
+JOIN element ON element.element_id = atom.element_id
+WHERE molecule.label = '+'
+AND atom.element_name = 'carbon'
+AND atom2.element_name = 'carbon'
+GROUP BY bond.bond_type
+ORDER BY bond_count DESC",False,no such column: atom.element_name,,1.0174,262,108,stop,0.0049701,"SELECT b.bond_type, COUNT(*) AS count FROM bond AS b JOIN connected AS c ON b.bond_id = c.bond_id JOIN atom AS a ON a.atom_id = c.atom_id2 JOIN atom AS a2 ON a.atom_id2 = a.atom_id JOIN molecule AS m ON m.molecule_id = b.molecule_id JOIN molecule AS m2 ON m2.molecule_id = b.molecule_id JOIN element AS e ON e.element_name = 'Carbon' JOIN element AS e2 ON e2.element_name = 'Carbon' WHERE m.label = '+' AND b.bond_type IN ('-', '=', '#') GROUP BY b.bond_type",False,no such column: a.atom_id2,,1.1848,561,134,stop,0.0041431
+468,toxicology,moderate,"Among molecules containing at least one single bond, what is the average number of oxygen atoms per molecule? Include molecules with no oxygen and round to four decimal places.",The '-' bond-type symbol denotes a single bond.,qwen2.5:3b,"WITH molecules AS ( SELECT DISTINCT molecule_id FROM bond WHERE bond_type = '-' ), oxygen AS ( SELECT molecule_id, COUNT(*) AS n FROM atom WHERE element = 'o' GROUP BY molecule_id ) SELECT ROUND(AVG(COALESCE(oxygen.n, 0)), 4) FROM molecules LEFT JOIN oxygen ON oxygen.molecule_id = molecules.molecule_id",error -> error,"SELECT AVG(T2.element_id) / COUNT(T1.molecule_id) 
+FROM molecule AS T1 
+WHERE T1.molecule_id IN (SELECT DISTINCT T3.molecule_id 
+                           FROM bond AS T2 
+                           JOIN connected AS T3 ON T2.bond_id = T3.bond_id 
+                           WHERE T2.bond_type = ' - ') 
+   AND T1.molecule_id IN (SELECT molecule_id 
+                           FROM atom AS T4 
+                           JOIN element AS T5 ON T4.element_id = T5.element_id 
+                           WHERE T5.element_name = 'O') 
+GROUP BY T1.molecule_id",False,no such column: T2.element_id,,1.2188,214,132,stop,0.0054462,SELECT AVG(T2.element_id) / COUNT(*) FROM atom AS T1 LEFT JOIN connected AS T3 ON T1.atom_id = T3.atom_id2 LEFT JOIN bond AS T4 ON T4.bond_id = T3.bond_id LEFT JOIN element AS T5 ON T5.element_id = T1.element_id LEFT JOIN element AS T6 ON T6.element_name = 'Oxygen' WHERE T4.bond_type = '-' AND T5.element_id = T6.element_id GROUP BY T1.molecule_id,False,no such column: T2.element_id,,0.9279,513,108,stop,0.0052124
+475,toxicology,challenging,List the distinct elements of atoms that do not participate in any bond.,,qwen2.5:3b,SELECT DISTINCT a.element FROM atom AS a WHERE a.atom_id NOT IN ( SELECT atom_id FROM connected UNION SELECT atom_id2 FROM connected ) ORDER BY a.element,mismatch -> error,SELECT DISTINCT T1.element_name FROM element AS T1 JOIN atom AS T2 ON T1.element_name = T2.element JOIN connected AS T3 ON T2.atom_id = T3.atom_id2 WHERE T3.atom_id2 NOT IN (SELECT T4.atom_id2 FROM connected AS T4),False,,0,0.5816,187,63,stop,0.005266,SELECT DISTINCT e.element_name FROM element e WHERE e.element_id NOT IN (SELECT DISTINCT a.element_id FROM atom a JOIN connected c ON a.atom_id = c.atom_id1 OR a.atom_id = c.atom_id2),False,no such column: a.element_id,,0.4382,488,46,stop,0.0109685
+477,toxicology,challenging,"Among all atoms in molecules containing at least one single bond, what percentage are chlorine atoms? Round to four decimal places.",The '-' bond-type symbol denotes a single bond.,qwen2.5:3b,"WITH molecules AS ( SELECT DISTINCT molecule_id FROM bond WHERE bond_type = '-' ) SELECT ROUND(100.0 * SUM(CASE WHEN a.element = 'cl' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 4) FROM molecules AS m JOIN atom AS a ON a.molecule_id = m.molecule_id",error -> error,"SELECT CAST(SUM(CASE WHEN T1.element_name = 'Chlorine' THEN 1 ELSE 0 END) AS PERCENT) / COUNT(*) * 100
+FROM atom AS T1
+JOIN connected AS T2 ON T1.atom_id = T2.atom_id
+JOIN bond AS T3 ON T3.bond_id = T2.bond_id
+JOIN molecule AS T4 ON T4.molecule_id = T3.molecule_id
+JOIN element AS T5 ON T5.element_id = T1.element_id
+WHERE T3.bond_type = '-'
+AND T5.element_name = 'Chlorine'",False,no such column: T1.element_name,,1.2006,206,133,stop,0.005448,SELECT CAST(SUM(CASE WHEN a.element = 'Chlorine' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM atom a JOIN connected c ON a.atom_id = c.atom_id JOIN bond b ON b.bond_id = c.bond_id JOIN molecule m ON m.molecule_id = b.molecule_id JOIN element e ON a.element_id = e.element_id WHERE b.bond_type = '-';,False,no such column: a.element_id,,0.8147,505,94,stop,0.00366
+472,toxicology,challenging,"Among carcinogenic molecules, what percentage contain no fluorine atoms? Round to two decimal places.",A '+' carcinogenicity label means carcinogenic.,qwen2.5:3b,"SELECT ROUND(100.0 * SUM(CASE WHEN NOT EXISTS ( SELECT 1 FROM atom AS a WHERE a.molecule_id = m.molecule_id AND a.element = 'f' ) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM molecule AS m WHERE m.label = '+'",error -> error,"SELECT CAST(SUM(CASE WHEN T1.element_name = 'Fl' THEN 1 ELSE 0 END) AS PERCENT) * 100 / COUNT(*) 
+FROM atom AS T1 
+JOIN connected AS T2 ON T1.atom_id = T2.atom_id 
+JOIN atom AS T3 ON T3.atom_id2 = T2.atom_id2 
+JOIN bond AS T4 ON T4.bond_id = T2.bond_id 
+JOIN molecule AS T5 ON T5.molecule_id = T4.molecule_id 
+JOIN element AS T6 ON T6.element_id = T1.element_id 
+JOIN element AS T7 ON T7.element_id = T3.element_id 
+WHERE T5.label = '+'
+AND T6.element_name != 'Fl' 
+AND T7.element_name != 'Fl'",False,no such column: T1.element_name,,1.5225,201,171,stop,0.0052538,SELECT CAST((SUM(CASE WHEN e.element_name = 'Fl' THEN 0 ELSE 1 END) * 100 / COUNT(*)) AS REAL) / 100 FROM molecule AS m JOIN connected AS c ON m.molecule_id = c.atom_id JOIN atom AS a ON a.atom_id = c.atom_id2 JOIN connected AS c2 ON m.molecule_id = c2.atom_id2 JOIN atom AS a2 ON a2.atom_id = c2.atom_id2 JOIN element AS e ON e.element_id = a.element_id JOIN element AS e2 ON e2.element_id = a2.element_id WHERE m.label = '+';,False,no such column: a.element_id,,1.1834,500,135,stop,0.0067546
+25,california_schools,challenging,"I'm working on a story about campuses Los Angeles County opened during 2007 and the SAT participation they drew. What was the average number of SAT test takers per school across Los Angeles County schools that opened during 2007 and are run by a school district? Please give me that single number, rounded to two decimals. A few things to keep in mind: a county office of education counts as the school district for the schools it runs; ""opened during 2007"" means the opening date falls in calendar year 2007; and a school with no SAT record counts as zero test takers.",SAT test takers: the number of test takers recorded for the school.,qwen2.5:7b,"SELECT ROUND(SUM(COALESCE(sat.NumTstTakr, 0)) * 1.0 / COUNT(*), 2) AS avg_sat_test_takers FROM schools AS s LEFT JOIN satscores AS sat ON sat.cds = s.CDSCode WHERE s.County = 'Los Angeles' AND strftime('%Y', s.OpenDate) = '2007' AND (s.DOCType LIKE '%school district%' OR s.DOCType LIKE '%county office of education%')",error -> error,"SELECT 
+    ROUND(SUM(satscores.NumTstTakr) / COUNT(DISTINCT satscores.cds), 2) AS AvgNumTstTakr
+FROM 
+    satscores
+JOIN 
+    schools ON satscores.cds = schools.CDSCode
+WHERE 
+    schools.County = 'Los Angeles' 
+    AND schools.OpenDate BETWEEN '2006-12-31' AND '2008-01-01'
+    AND schools.DistrictType = 'School District';",False,no such column: schools.DistrictType,,2.5346,648,121,stop,0.0061523,"SELECT ROUND(SUM(satscores.NumTstTakr) * 1.0 / COUNT(DISTINCT schools.CDSCode), 2) AS AvgSATTestTakersPerSchool
+FROM satscores
+JOIN schools ON satscores.cds = schools.CDSCode
+WHERE strftime('%Y', schools.OpenDate) = '2007'
+AND schools.DistrictType = 'School District'",False,no such column: schools.DistrictType,,1.7806,947,87,stop,0.003691
+4,california_schools,simple,What are the mailing street address and name of the school with the seventh-highest recorded average mathematics score?,,qwen2.5:7b,"SELECT sc.MailStreet, sc.School FROM satscores AS sat JOIN schools AS sc ON sc.CDSCode = sat.cds WHERE sat.rtype = 'S' AND sat.AvgScrMath IS NOT NULL ORDER BY sat.AvgScrMath DESC, sat.cds LIMIT 1 OFFSET 6",mismatch -> mismatch,"SELECT MailStreet, MailStrAbr, MailCity, MailZip, MailState, satscores.sname
+FROM satscores
+JOIN schools ON satscores.cds = schools.CDSCode
+ORDER BY AvgScrMath DESC
+LIMIT 1 OFFSET 6;",False,,1,1.1752,523,61,stop,0.0068605,"SELECT s.MailStreet, s.MailStrAbr, s.MailCity, s.MailZip, s.MailState, s.School 
+FROM satscores AS ss 
+JOIN schools AS s ON ss.cds = s.CDSCode 
+ORDER BY ss.AvgScrMath DESC 
+LIMIT 1 OFFSET 6;",False,,1,1.0309,824,64,stop,0.0050649
+3,california_schools,moderate,What is the ratio of merged Unified School District schools in Orange County to merged Elementary School District schools?,,qwen2.5:7b,SELECT CAST(SUM(CASE WHEN DOC = 54 THEN 1 ELSE 0 END) AS REAL) / SUM(CASE WHEN DOC = 52 THEN 1 ELSE 0 END) FROM schools WHERE StatusType = 'Merged' AND County = 'Orange',error -> error,"SELECT 
+    SUM(CASE WHEN District Type = 'Unified' THEN 1 ELSE 0 END) / SUM(CASE WHEN District Type = 'Elementary' THEN 1 ELSE 0 END) 
+FROM 
+    schools 
+WHERE 
+    County = 'Orange County';",False,"near ""Type"": syntax error",,1.1647,522,61,stop,0.0063344,"SELECT 1.0 * COUNT(CASE WHEN DistrictType = 'Unified' THEN 1 END) / NULLIF(COUNT(CASE WHEN DistrictType = 'Elementary' THEN 1 END), 0) 
+FROM schools 
+WHERE County = 'Orange County' AND LastUpdate IS NOT NULL",False,no such column: DistrictType,,0.9999,823,62,stop,0.0041605
+23,california_schools,challenging,"I'm looking at the schools that the State Board of Education directly runs or charters. Which individual school among them had the most students score at least 1500 on the SAT? Please give me that school's name and its administrator's email address. If two schools tie on that count, list both.",Schools run or chartered by the State Board of Education are identified by their district ownership type.,qwen2.5:7b,"SELECT T2.School, T2.AdmEmail1 FROM satscores AS T1 INNER JOIN schools AS T2 ON T1.cds = T2.CDSCode WHERE T2.DOCType = 'State Board of Education' AND T1.rtype = 'S' AND T1.NumGE1500 = (SELECT MAX(T3.NumGE1500) FROM satscores AS T3 INNER JOIN schools AS T4 ON T3.cds = T4.CDSCode WHERE T4.DOCType = 'State Board of Education' AND T3.rtype = 'S')",error -> mismatch,"SELECT 
+    s.School, 
+    a.AdmEmail1, 
+    a.AdmEmail2, 
+    a.AdmEmail3 
+FROM 
+    schools s 
+JOIN 
+    satscores ss ON s.CDSCode = ss.cds 
+JOIN 
+    (SELECT 
+         cds, 
+         COUNT(*) AS NumGE1500 
+     FROM 
+         satscores 
+     WHERE 
+         AvgScrRead >= 500 AND AvgScrMath >= 500 AND AvgScrWrite >= 500 
+     GROUP BY 
+         cds 
+     HAVING 
+         COUNT(*) > 0) ss1 ON ss.cds = ss1.cds 
+WHERE 
+    s.DistrictType = 'State Board of Education' 
+ORDER BY 
+    ss1.NumGE1500 DESC 
+LIMIT 2;",False,no such column: a.AdmEmail1,,3.2196,584,182,stop,0.0051682,"SELECT s.School, a.AdmEmail1, a.AdmEmail2, a.AdmEmail3 
+FROM schools AS s
+JOIN satscores AS ss ON s.CDSCode = ss.cds
+LEFT JOIN (
+    SELECT CDSCode, AdmFName1, AdmLName1, AdmEmail1, AdmFName2, AdmLName2, AdmEmail2, AdmFName3, AdmLName3, AdmEmail3
+    FROM schools
+    WHERE Charter = 'N' AND CharterNum IS NULL AND (FundingType LIKE '%State%' OR DOCType = 'State')
+) AS a ON s.CDSCode = a.CDSCode
+WHERE ss.NumGE1500 > 0
+GROUP BY s.CDSCode
+HAVING ss.NumGE1500 = (
+    SELECT MAX(NumGE1500) 
+    FROM satscores 
+    JOIN schools ON satscores.cds = schools.CDSCode
+    WHERE schools.Charter = 'N' AND schools.CharterNum IS NULL AND (schools.FundingType LIKE '%State%' OR schools.DOCType = 'State')
+)
+ORDER BY ss.NumGE1500 DESC
+LIMIT 1;",False,,0,4.1785,883,265,stop,0.0042216
+19,california_schools,challenging,"What is the lowest grade level at which any school in our district begins serving students? If several schools tie at the lowest grade, just report that single grade level for the whole district. Our district is NCES district ID 0632640.",'P' stands for preschool.,qwen2.5:7b,"SELECT T1.`Low Grade` AS lowest_grade FROM frpm AS T1 INNER JOIN schools AS T2 ON T1.CDSCode = T2.CDSCode WHERE T2.NCESDist = '0632640' ORDER BY (T1.`Low Grade` = 'P') DESC, (T1.`Low Grade` = 'K') DESC, CAST(T1.`Low Grade` AS INTEGER), T1.`Low Grade` LIMIT 1",error -> error,"SELECT MIN(Low Grade) 
+FROM schools 
+WHERE NCESDist = '0632640';",False,"near ""Grade"": syntax error",,0.5235,561,29,stop,0.0050191,SELECT MIN(LowGrade) FROM frpm WHERE NCESDist = '0632640',False,no such column: LowGrade,,0.411,860,24,stop,0.0050179
+58,card_games,challenging,"Among card printings with no recorded power value or a variable power expression, what percentage have a French translation? Round to two decimals.",An asterisk anywhere in a power expression denotes variable power.,qwen2.5:7b,"SELECT ROUND(100.0 * (SELECT COUNT(DISTINCT c.uuid) FROM cards AS c JOIN foreign_data AS f ON f.uuid = c.uuid WHERE (c.power IS NULL OR c.power LIKE '%*%') AND f.language = 'French') / NULLIF((SELECT COUNT(*) FROM cards WHERE power IS NULL OR power LIKE '%*%'), 0), 2)",mismatch -> error,"SELECT 
+    ROUND(SUM(CASE 
+        WHEN power = '' OR power LIKE '%*%' THEN 
+            CASE 
+                WHEN set_translations.language = 'French' THEN 1 
+                ELSE 0 
+            END 
+        ELSE 0 
+    END) * 100.0 / COUNT(*), 2) AS percentage
+FROM 
+    cards 
+JOIN 
+    set_translations ON cards.setCode = set_translations.setCode AND set_translations.language = 'French'
+WHERE 
+    power = '' OR power LIKE '%*%';",False,,1,2.1864,531,118,stop,0.0049087,"SELECT ROUND(SUM(CASE WHEN power = '*' THEN 1 ELSE 0 END) * 1.0 / COUNT(*), 2) FROM cards WHERE power = '*' OR power IS NULL JOIN set_translations AS st ON cards.setCode = st.setCode AND st.language = 'French' GROUP BY power",False,"near ""JOIN"": syntax error",,1.2184,830,63,stop,0.0049838
+49,card_games,simple,List the IDs of borderless card printings for which Card Kingdom lacks a regular-version listing or a foil-version listing.,,qwen2.5:7b,SELECT id FROM cards WHERE borderColor = 'borderless' AND (cardKingdomId IS NULL OR cardKingdomFoilId IS NULL) ORDER BY id,error -> error,"SELECT DISTINCT c.id 
+FROM cards c
+LEFT JOIN cardkingdomid ck ON c.cardKingdomId = ck.id
+LEFT JOIN cardkingdomfoildid cf ON c.cardKingdomFoilId = cf.id
+WHERE c.borderColor = 'borderless' AND (ck.id IS NULL OR cf.id IS NULL)",False,no such table: cardkingdomid,,1.187,517,72,stop,0.0047354,"SELECT c.id 
+FROM cards AS c 
+LEFT JOIN cardkingdomid AS ck ON c.cardKingdomId = ck.id 
+LEFT JOIN cardkingdomfoildid AS cf ON c.cardKingdomFoilId = cf.id 
+WHERE c.borderColor = 'borderless' AND (ck.id IS NULL OR cf.id IS NULL)",False,no such table: cardkingdomid,,1.1454,818,70,stop,0.0065208
+56,card_games,moderate,How many distinct card printings with no recorded power value or a variable power expression have at least one ruling mentioning 'triggered ability'?,An asterisk anywhere in a power expression denotes variable power.,qwen2.5:7b,SELECT Count(DISTINCT T1.id) FROM cards AS T1 INNER JOIN rulings AS T2 ON T1.uuid = T2.uuid WHERE (T1.power IS NULL OR T1.power LIKE '%*%') AND T2.text LIKE '%triggered ability%',mismatch -> mismatch,"SELECT COUNT(DISTINCT c.uuid)
+FROM cards c
+LEFT JOIN rulings r ON c.uuid = r.uuid
+WHERE c.power IS NULL OR c.power LIKE '%*%'
+AND r.text LIKE '%triggered ability%'",False,,1,0.8316,532,49,stop,0.0062785,"SELECT COUNT(DISTINCT c.name) 
+FROM cards AS c 
+LEFT JOIN rulings AS r ON c.uuid = r.uuid 
+WHERE c.power IS NULL OR c.power LIKE '% *%' 
+AND r.text LIKE '%triggered ability%'",False,,1,0.8181,831,49,stop,0.0052388
+93,card_games,challenging,"Among the cards carrying the boros watermark that were printed in a foreign language, which card type is the most common, and how many of those cards have that type? If several types tie for the most, list all of them with their counts.","""Boros watermark"" refers to the guild watermark appearing on cards of the Boros guild; ""printed in a foreign language"" means the card was printed in any language other than English.",qwen2.5:7b,"WITH counted AS (SELECT T1.type AS card_type, COUNT(DISTINCT T1.uuid) AS card_count FROM cards AS T1 INNER JOIN foreign_data AS T2 ON T1.uuid = T2.uuid WHERE T1.watermark = 'boros' GROUP BY T1.type) SELECT card_type, card_count FROM counted WHERE card_count = (SELECT MAX(card_count) FROM counted) ORDER BY card_type",mismatch -> mismatch,"SELECT 
+    c.types, 
+    COUNT(*) AS count
+FROM 
+    cards c
+JOIN 
+    foreign_data fd ON c.uuid = fd.uuid
+JOIN 
+    set_translations st ON c.setCode = st.setCode
+WHERE 
+    c.watermark = 'Boros' 
+    AND st.language != 'en'
+GROUP BY 
+    c.types
+ORDER BY 
+    count DESC
+LIMIT 1;",False,,0,1.7043,581,90,stop,0.0051038,"SELECT t1.type, COUNT(*) AS count
+FROM cards AS t1
+JOIN foreign_data AS t2 ON t1.uuid = t2.uuid
+JOIN set_translations AS t3 ON t1.setCode = t3.setCode
+WHERE t1.watermark = 'Boros' AND t2.language != 'en' AND t1.types LIKE '%Boros%'
+GROUP BY t1.type
+HAVING COUNT(*) = (
+    SELECT COUNT(*) AS max_count
+    FROM cards AS t1
+    JOIN foreign_data AS t2 ON t1.uuid = t2.uuid
+    JOIN set_translations AS t3 ON t1.setCode = t3.setCode
+    WHERE t1.watermark = 'Boros' AND t2.language != 'en' AND t1.types LIKE '%Boros%'
+    GROUP BY t1.type
+    ORDER BY max_count DESC
+    LIMIT 1
+)",False,,0,2.9696,880,187,stop,0.0043527
+80,card_games,challenging,I've already looked at the heavy hitters in duel deck B (the 'b' deck). Now I want to check the light end: how many cards in duel deck B are not available in foil and have attack power below 3? Note that 'below 3' means strictly below 3 — a power of exactly 3 doesn't count.,,qwen2.5:7b,SELECT COUNT(*) AS card_count FROM cards WHERE duelDeck = 'b' AND hasFoil = 0 AND power IS NOT NULL AND power = TRIM(CAST(power AS INTEGER)) AND CAST(power AS REAL) < 3,mismatch -> error,"SELECT COUNT(*) 
+FROM cards 
+WHERE duelDeck = 'b' AND hasFoil = 0 AND power < 3;",False,,1,0.5535,564,32,stop,0.0043133,"SELECT COUNT(*) 
+FROM cards AS c
+JOIN duel_deck_cards AS dd ON dd.card_id = c.id
+WHERE dd.duel_deck_code = 'B' AND c.hasFoil = 0 AND c.power < 3;",False,no such table: duel_deck_cards,,0.8181,865,49,stop,0.0055111
+144,codebase_community,challenging,"What was the average reputation of users located in India who created a post in 2010? Please give me a single number rounded to two decimal places. Note: 'in 2010' means the calendar year 2010 based on the post's creation date, and any type of post counts. A user counts as located in India only if their location is actually India - a place that merely contains the word India (like the US state Indiana) doesn't count.",,qwen2.5:7b,"SELECT ROUND(AVG(u.Reputation), 2) AS avg_reputation FROM users u WHERE (trim(u.Location) = 'India' OR (instr(u.Location, ',') > 0 AND trim(substr(u.Location, instr(u.Location, ',') + 1)) = 'India')) AND u.Id IN (SELECT p.OwnerUserId FROM posts p WHERE p.CreaionDate >= '2010-01-01' AND p.CreaionDate < '2011-01-01')",error -> error,"SELECT ROUND(AVG(u.Reputation), 2) 
+FROM users u 
+JOIN posts p ON u.Id = p.OwnerUserId 
+WHERE u.Location = 'India' AND YEAR(p.CreationDate) = 2010;",False,no such column: p.CreationDate,,1.0689,487,53,stop,0.0055632,"SELECT ROUND(1.0 * AVG(u.Reputation), 2) 
+FROM users AS u 
+JOIN posts AS p ON u.Id = p.OwnerUserId 
+WHERE strftime('%Y', p.CreationDate) = '2010' AND u.Location = 'India'",False,no such column: p.CreationDate,,1.1099,788,58,stop,0.0041698
+124,codebase_community,moderate,"Give the text and author's display name for the latest ten comments on the post titled 'Analysing wind data with R', newest comment first.",,qwen2.5:7b,"SELECT c.Text, u.DisplayName FROM comments AS c JOIN posts AS p ON c.PostId = p.Id LEFT JOIN users AS u ON c.UserId = u.Id WHERE p.Title = 'Analysing wind data with R' ORDER BY c.CreationDate DESC, c.Id DESC LIMIT 10",match -> match,"SELECT c.Text, u.DisplayName 
+FROM comments c 
+JOIN users u ON c.UserId = u.Id 
+WHERE c.PostId = (
+    SELECT p.Id 
+    FROM posts p 
+    WHERE p.Title = 'Analysing wind data with R' 
+    LIMIT 1
+)
+ORDER BY c.CreationDate DESC 
+LIMIT 10;",True,,10,1.2628,416,76,stop,0.0055417,"SELECT c.Text, u.DisplayName 
+FROM comments AS c 
+JOIN posts AS p ON c.PostId = p.Id 
+JOIN users AS u ON c.UserId = u.Id 
+WHERE p.Title = 'Analysing wind data with R' 
+ORDER BY c.CreationDate DESC 
+LIMIT 10;",True,,10,1.0359,717,63,stop,0.0058199
+126,codebase_community,simple,"Among comments attached to existing posts with exactly one comment record in the data, how many have a score of zero?",,qwen2.5:7b,SELECT COUNT(*) FROM comments AS c JOIN posts AS p ON p.Id = c.PostId WHERE c.Score = 0 AND c.PostId IN (SELECT x.PostId FROM comments AS x GROUP BY x.PostId HAVING COUNT(*) = 1),mismatch -> mismatch,"SELECT COUNT(*) 
+FROM comments 
+WHERE PostId IN (SELECT PostId FROM comments GROUP BY PostId HAVING COUNT(PostId) = 1) 
+AND Score = 0;",False,,1,0.7012,409,43,stop,0.0053454,"SELECT COUNT(*) 
+FROM comments AS c
+JOIN posts AS p ON c.PostId = p.Id
+WHERE c.Score = 0
+GROUP BY c.PostId
+HAVING COUNT(c.Id) = 1;",False,,1,0.7215,710,45,stop,0.0044001
+125,codebase_community,challenging,"Among all posts by the user with the highest reputation, what percentage have a score above 50? Round to two decimal places.",,qwen2.5:7b,"SELECT ROUND(100.0 * SUM(CASE WHEN Score > 50 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM posts WHERE OwnerUserId IN ( SELECT Id FROM users WHERE Reputation = (SELECT MAX(Reputation) FROM users) )",match -> match,"SELECT 
+    ROUND(SUM(CASE WHEN p.Score > 50 THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS Percentage
+FROM 
+    posts p
+JOIN 
+    users u ON p.OwnerUserId = u.Id
+WHERE 
+    u.Reputation = (SELECT MAX(Reputation) FROM users);",True,,1,1.3147,413,81,stop,0.0057295,"SELECT ROUND(1.0 * COUNT(*) FILTER (WHERE p.Score > 50) / NULLIF(COUNT(*), 0) * 100, 2) AS percentage
+FROM posts AS p
+JOIN users AS u ON p.OwnerUserId = u.Id
+WHERE u.Reputation = (SELECT MAX(Reputation) FROM users)",True,,1,1.1825,714,74,stop,0.0044751
+127,codebase_community,challenging,"I'd like to gauge the standing of our United Kingdom contributor community on the site. Can you give me the combined reputation of the users based in the United Kingdom who have posted on the site, as a single total? Please write the country by its full name, ""United Kingdom"", and don't substitute abbreviations. I just need the one number, not a per-user list.",Reputation is the score the site assigns each user. A user who has posted owns at least one item in the site's post collection.,qwen2.5:7b,SELECT SUM(u.Reputation) AS combined_reputation FROM users u WHERE u.Location LIKE '%United Kingdom%' AND u.Id IN (SELECT p.OwnerUserId FROM posts p WHERE p.OwnerUserId IS NOT NULL),mismatch -> mismatch,"SELECT SUM(users.Reputation) AS Total_Reputation
+FROM users
+JOIN posts ON users.Id = posts.OwnerUserId
+WHERE users.Location = 'United Kingdom';",False,,1,0.6438,489,37,stop,0.005119,SELECT SUM(users.Reputation) AS Total_Reputation FROM users WHERE users.Location = 'United Kingdom' AND users.Id IN (SELECT posts.OwnerUserId FROM posts),False,,1,0.5706,788,33,stop,0.0044269
+159,debit_card_specializing,challenging,"I'm reviewing customer 15621's fuel spending on the fleet card in 2013. What was their average fuel consumption per month, counting only the months in which they actually purchased fuel? Give me the single average value rounded to two decimal places.",,qwen2.5:7b,"SELECT ROUND(SUM(Consumption) / COUNT(*), 2) AS average_monthly_consumption FROM yearmonth WHERE CustomerID = 15621 AND Date BETWEEN '201301' AND '201312' AND Consumption > 0;",mismatch -> mismatch,"SELECT ROUND(AVG(T1.Consumption), 2) 
+FROM yearmonth AS T1 
+JOIN transactions_1k AS T2 ON T1.CustomerID = T2.CustomerID 
+WHERE T1.CustomerID = 15621 AND T2.Date LIKE '2013-%' AND T2.ProductID IN (SELECT ProductID FROM products WHERE Description LIKE '%fuel%')",False,,1,1.4776,218,88,stop,0.0054899,"SELECT ROUND(CAST(SUM(t.Amount) / NULLIF(SUM(y.Consumption), 0) AS REAL), 2) 
+FROM transactions_1k AS t 
+JOIN customers AS c ON t.CustomerID = c.CustomerID 
+JOIN yearmonth AS y ON t.CustomerID = y.CustomerID AND strftime('%Y', t.Date) = '2013' 
+WHERE c.CustomerID = 15621 AND t.ProductID IN (SELECT ProductID FROM products WHERE Description LIKE '%fuel%')",False,,1,1.7983,519,109,stop,0.0045646
+152,debit_card_specializing,challenging,"How many customers who pay in EUR and had gas consumption in 2012 also had gas consumption in 2013? I just need a single number: the count of such customers. By 2012 and 2013 I mean those calendar years, and gas consumption in any month of the year counts.",,qwen2.5:7b,"SELECT COUNT(*) AS customers FROM (SELECT CustomerID FROM yearmonth WHERE SUBSTR(Date,1,4) = '2012' AND CustomerID IN (SELECT CustomerID FROM customers WHERE Currency = 'EUR') INTERSECT SELECT CustomerID FROM yearmonth WHERE SUBSTR(Date,1,4) = '2013')",mismatch -> mismatch,"SELECT COUNT(DISTINCT c.CustomerID)
+FROM customers c
+JOIN transactions_1k t1 ON c.CustomerID = t1.CustomerID
+JOIN transactions_1k t2 ON c.CustomerID = t2.CustomerID
+JOIN yearmonth ym1 ON c.CustomerID = ym1.CustomerID AND strftime('%Y', ym1.Date) = '2012'
+JOIN yearmonth ym2 ON c.CustomerID = ym2.CustomerID AND strftime('%Y', ym2.Date) = '2013'
+WHERE c.Currency = 'EUR'",False,,1,2.0374,232,125,stop,0.0054647,"SELECT COUNT(DISTINCT c.CustomerID) 
+FROM customers AS c
+JOIN yearmonth AS ym1 ON c.CustomerID = ym1.CustomerID
+JOIN yearmonth AS ym2 ON c.CustomerID = ym2.CustomerID
+WHERE c.Segment = 'EUR' 
+AND strftime('%Y', ym1.Date) = '2012' 
+AND strftime('%Y', ym2.Date) = '2013'",False,,1,1.5444,533,96,stop,0.0046514
+160,debit_card_specializing,challenging,"I want to compare how much a typical Czech-koruna-billed client spent versus a euro-billed client during 2012, to see whether the two currency segments behave differently. Please give me the difference between the average 2012 consumption of a CZK-paying customer and the average 2012 consumption of an EUR-paying customer, with the EUR average subtracted from the CZK average. Only include customers who had consumption in 2012 in each average, and the period is calendar year 2012. Just send me that one number, rounded to the nearest whole unit.",Consumption means the monthly consumption amount recorded per customer.,qwen2.5:7b,"WITH per_customer AS (SELECT CustomerID, SUM(Consumption) AS tot_2012 FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2012' GROUP BY CustomerID) SELECT ROUND(AVG(CASE WHEN c.Currency = 'CZK' THEN p.tot_2012 END) - AVG(CASE WHEN c.Currency = 'EUR' THEN p.tot_2012 END), 0) AS diff FROM customers AS c JOIN per_customer AS p ON c.CustomerID = p.CustomerID",error -> mismatch,"SELECT ROUND(AVG(CASE WHEN T2.Segment = 'CZK' THEN T1.Consumption ELSE 0 END) - AVG(CASE WHEN T2.Segment = 'EUR' THEN T1.Consumption ELSE 0 END))
+FROM transactions_1k AS T1
+JOIN customers AS T2 ON T1.CustomerID = T2.CustomerID
+JOIN yearmonth AS T3 ON T1.CustomerID = T3.CustomerID AND T1.Date = T3.Date
+WHERE T3.Date BETWEEN '2012-01-01' AND '2012-12-31'
+GROUP BY T2.CustomerID
+HAVING COUNT(T1.CustomerID) > 0 AND COUNT(T2.CustomerID) > 0;",False,no such column: T1.Consumption,,2.7431,299,166,stop,0.005868,"SELECT ROUND(SUM(CASE WHEN c.Currency = 'CZK' THEN y.Consumption ELSE 0 END) / COUNT(DISTINCT c.CustomerID) - SUM(CASE WHEN c.Currency = 'EUR' THEN y.Consumption ELSE 0 END) / COUNT(DISTINCT CASE WHEN c.CustomerID IN (SELECT CustomerID FROM yearmonth WHERE Date BETWEEN '2012-01-01' AND '2012-12-31') THEN c.CustomerID END)) AS difference
+FROM customers AS c
+JOIN yearmonth AS y ON y.CustomerID = c.CustomerID
+WHERE strftime('%Y', y.Date) = '2012'",False,,1,2.3521,598,145,stop,0.0047195
+161,debit_card_specializing,challenging,"I'm sizing a premium offer for our heaviest corporate fuel buyers ahead of renewals. How many KAM-segment customers paying in CZK had total fuel consumption above 1 million (1,000,000) in calendar year 2013? I just need that number of customers.",KAM is one of our client segments.,qwen2.5:7b,SELECT COUNT(*) AS customer_count FROM (SELECT T2.CustomerID FROM customers AS T1 INNER JOIN yearmonth AS T2 ON T1.CustomerID = T2.CustomerID WHERE T1.Currency = 'CZK' AND T1.Segment = 'KAM' AND T2.Date LIKE '2013%' GROUP BY T2.CustomerID HAVING SUM(T2.Consumption) > 1000000),error -> error,"SELECT COUNT(DISTINCT T.CustomerID)
+FROM transactions_1k T
+JOIN customers C ON T.CustomerID = C.CustomerID
+WHERE C.Segment = 'KAM' AND C.Currency = 'CZK' AND T.Date BETWEEN '2013-01-01' AND '2013-12-31' AND SUM(T.Amount) > 1000000",False,misuse of aggregate: SUM(),,1.5616,235,95,stop,0.0047135,"SELECT COUNT(DISTINCT c.CustomerID) 
+FROM customers AS c 
+JOIN transactions_1k AS t ON t.CustomerID = c.CustomerID 
+JOIN yearmonth AS ym ON ym.CustomerID = c.CustomerID 
+WHERE c.Segment = 'KAM' 
+AND c.Currency = 'CZK' 
+AND strftime('%Y', ym.Date) = '2013' 
+AND 1.0 * SUM(t.Amount) > 1000000;",False,misuse of aggregate: SUM(),,1.7039,534,105,stop,0.0055024
+158,debit_card_specializing,challenging,"I want to see how much our busiest month grew from 2012 to 2013. What was the difference between our peak monthly total consumption in 2013 and our peak monthly total consumption in 2012, in consumption units, rounded to the nearest whole number? By total consumption in a calendar month I mean the consumption of the whole customer base that month, and the peak of a year is the calendar month with the highest total consumption in that year.",,qwen2.5:7b,"SELECT ROUND((SELECT SUM(Consumption) FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2013' GROUP BY SUBSTR(Date, 5, 2) ORDER BY SUM(Consumption) DESC LIMIT 1) - (SELECT SUM(Consumption) FROM yearmonth WHERE SUBSTR(Date, 1, 4) = '2012' GROUP BY SUBSTR(Date, 5, 2) ORDER BY SUM(Consumption) DESC LIMIT 1), 0) AS difference",mismatch -> mismatch,"SELECT 
+    ROUND((SELECT SUM(Consumption) FROM yearmonth WHERE Date LIKE '2013-%' GROUP BY strftime('%Y-%m', Date) 
+    ORDER BY SUM(Consumption) DESC LIMIT 1) - 
+    (SELECT SUM(Consumption) FROM yearmonth WHERE Date LIKE '2012-%' GROUP BY strftime('%Y-%m', Date) 
+    ORDER BY SUM(Consumption) DESC LIMIT 1)) AS Difference",False,,1,1.7451,263,103,stop,0.0047315,"SELECT ROUND((SELECT MAX(c2.consumption) - MAX(c1.consumption) FROM (SELECT SUM(consumption) AS consumption FROM yearmonth WHERE Date LIKE '2012-%' GROUP BY Date) AS c1, (SELECT SUM(consumption) AS consumption FROM yearmonth WHERE Date LIKE '2013-%' GROUP BY Date) AS c2)) AS difference;",False,,1,1.3843,564,84,stop,0.0047276
+184,european_football_2,challenging,"I'm studying squad physical profiles in Serie A. For the 2008/2009 season and the 2015/2016 season of the Italian league, I'd like to know how many players appeared in matches that season (i.e. were listed in a match's lineup, including players who appeared in both seasons), and the average height of those players in centimeters, rounded to two decimals. One row per season with the season label, the count of players, and their average height.",A player appeared in a match if he is listed in that match's lineup (eleven home and eleven away players). Italian league = the league of the country Italy.,qwen2.5:7b,"WITH italy AS ( SELECT * FROM `Match` WHERE country_id = (SELECT id FROM Country WHERE name = 'Italy') AND season IN ('2008/2009','2015/2016') ), slots AS ( SELECT id, season, home_player_1 AS pid FROM italy UNION ALL SELECT id, season, home_player_2 FROM italy UNION ALL SELECT id, season, home_player_3 FROM italy UNION ALL SELECT id, season, home_player_4 FROM italy UNION ALL SELECT id, season, home_player_5 FROM italy UNION ALL SELECT id, season, home_player_6 FROM italy UNION ALL SELECT id, season, home_player_7 FROM italy UNION ALL SELECT id, season, home_player_8 FROM italy UNION ALL SELECT id, season, home_player_9 FROM italy UNION ALL SELECT id, season, home_player_10 FROM italy UNION ALL SELECT id, season, home_player_11 FROM italy UNION ALL SELECT id, season, away_player_1 FROM italy UNION ALL SELECT id, season, away_player_2 FROM italy UNION ALL SELECT id, season, away_player_3 FROM italy UNION ALL SELECT id, season, away_player_4 FROM italy UNION ALL SELECT id, season, away_player_5 FROM italy UNION ALL SELECT id, season, away_player_6 FROM italy UNION ALL SELECT id, season, away_player_7 FROM italy UNION ALL SELECT id, season, away_player_8 FROM italy UNION ALL SELECT id, season, away_player_9 FROM italy UNION ALL SELECT id, season, away_player_10 FROM italy UNION ALL SELECT id, season, away_player_11 FROM italy ), players AS ( SELECT DISTINCT season, pid FROM slots WHERE pid IS NOT NULL ) SELECT p.season, COUNT(*) AS n_players, ROUND(AVG(pl.height), 2) AS avg_height FROM players p JOIN Player pl ON pl.player_api_id = p.pid GROUP BY p.season ORDER BY p.season",error -> error,"SELECT 
+    L.name AS ""Season"",
+    COUNT(DISTINCT M.home_player_1, M.home_player_2, M.home_player_3, M.home_player_4, M.home_player_5, M.home_player_6, M.home_player_7, M.home_player_8, M.home_player_9, M.home_player_10, M.home_player_11, M.away_player_1, M.away_player_2, M.away_player_3, M.away_player_4, M.away_player_5, M.away_player_6, M.away_player_7, M.away_player_8, M.away_player_9, M.away_player_10, M.away_player_11) AS ""Player_Count"",
+    ROUND(AVG(P.height), 2) AS ""Average_Height""
+FROM 
+    League L
+JOIN 
+    Country C ON L.country_id = C.id
+JOIN 
+    Match M ON M.league_id = L.id
+JOIN 
+    Player P ON M.home_player_1 = P.player_api_id OR M.home_player_2 = P.player_api_id OR M.home_player_3 = P.player_api_id OR M.home_player_4 = P.player_api_id OR M.home_player_5 = P.player_api_id OR M.home_player_6 = P.player_api_id OR M.home_player_7 = P.player_api_id OR M.home_player_8 = P.player_api_id OR M.home_player_9 = P.player_api_id OR M.home_player_10 = P.player_api_id OR M.home_player_11 = P.player_api_id OR M.away_player_1 = P.player_api_id OR M.away_player_2 = P.player_api_id OR M.away_player_3 = P.player_api_id OR M.aw",False,wrong number of arguments to function COUNT(),,6.8128,1379,384,length,0.0055984,"WITH ItalianLeagueMatches AS (
+    SELECT
+        m.season,
+        l.country_id,
+        c.name AS country_name,
+        m.match_api_id,
+        h.home_player_1 AS home_player_1,
+        h.home_player_2 AS home_player_2,
+        h.home_player_3 AS home_player_3,
+        h.home_player_4 AS home_player_4,
+        h.home_player_5 AS home_player_5,
+        h.home_player_6 AS home_player_6,
+        h.home_player_7 AS home_player_7,
+        h.home_player_8 AS home_player_8,
+        h.home_player_9 AS home_player_9,
+        h.home_player_10 AS home_player_10,
+        h.home_player_11 AS home_player_11,
+        a.away_player_1 AS away_player_1,
+        a.away_player_2 AS away_player_2,
+        a.away_player_3 AS away_player_3,
+        a.away_player_4 AS away_player_4,
+        a.away_player_5 AS away_player_5,
+        a.away_player_6 AS away_player_6,
+        a.away_player_7 AS away_player_7,
+        a.away_player_8 AS away_player_8,
+        a.away_player_9 AS away_player_9,
+        a.away_player_10 AS away_player_10,
+        a.away_player_11 AS away_player_11
+    FROM
+        Match m
+        JOIN League l ON m.league_id = l.id
+        JOIN Country c ON l.country_id = c.id
+    WHERE
+        c.name = 'Italy' AND
+        (m.season = '2008/2009' OR m.season = '20",False,"unrecognized token: ""'20""",,6.6395,1678,384,length,0.0053128
+165,european_football_2,moderate,"List the ten players taller than 180 cm with the highest mean recorded heading accuracy, highest first. Break mean ties by player API ID.",,qwen2.5:7b,"SELECT p.player_name FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.height > 180 GROUP BY p.player_api_id, p.player_name ORDER BY AVG(a.heading_accuracy) DESC, p.player_api_id LIMIT 10",mismatch -> mismatch,"SELECT 
+    Player.player_api_id, 
+    Player.player_name, 
+    AVG(Player_Attributes.heading_accuracy) AS mean_heading_accuracy
+FROM 
+    Player
+JOIN 
+    Player_Attributes ON Player.player_api_id = Player_Attributes.player_api_id
+WHERE 
+    Player.height > 180
+GROUP BY 
+    Player.player_api_id, 
+    Player.player_name
+ORDER BY 
+    mean_heading_accuracy DESC, 
+    Player.player_api_id ASC
+LIMIT 10;",False,,10,1.7271,1267,105,stop,0.0045889,"SELECT p.player_api_id, p.player_name, AVG(pa.heading_accuracy) AS mean_heading_accuracy
+FROM Player AS p
+JOIN Player_Attributes AS pa ON p.player_api_id = pa.player_api_id
+WHERE p.height > 180
+GROUP BY p.player_api_id, p.player_name
+ORDER BY mean_heading_accuracy DESC, p.player_api_id
+LIMIT 10;",False,,10,1.2992,1568,80,stop,0.0049384
+186,european_football_2,challenging,"I'm reviewing home-match outcomes by lineup slot and want one number: across the whole player population, what is the average of the total home-team goals scored in the matches where a player appeared as the home team's third listed player? In other words, for each player, take all matches where they were the home team's third listed player and add up the home team's goals in those matches; give me the average of those totals over all players, rounded to two decimal places.",The home team's third listed player means the player recorded third in the home team's lineup for a match.,qwen2.5:7b,"SELECT ROUND(SUM(m.home_team_goal) * 1.0 / COUNT(DISTINCT p.player_api_id), 2) AS avg_home_goals_per_player FROM Player AS p LEFT JOIN Match AS m ON m.home_player_3 = p.player_api_id",mismatch -> mismatch,"SELECT 
+    ROUND(AVG(home_team_goal), 2) AS average_home_goals
+FROM 
+    Match m
+JOIN 
+    Player p ON m.home_player_3 = p.player_api_id",False,,1,0.8228,1355,46,stop,0.0056244,"SELECT ROUND(AVG(home_team_goal), 2) AS average_goals
+FROM (
+    SELECT m.home_team_goal, p.player_api_id
+    FROM Match AS m
+    JOIN Team AS t ON m.home_team_api_id = t.team_api_id
+    JOIN Player AS p ON m.home_player_3 = p.player_api_id
+) AS subquery;",False,,1,1.2708,1654,75,stop,0.0047441
+167,european_football_2,challenging,"Between the tallest and shortest players, who has the higher average finishing attribute across his recorded assessments? Give the player's name.",,qwen2.5:7b,"SELECT p.player_name FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.height IN ((SELECT MAX(height) FROM Player), (SELECT MIN(height) FROM Player)) GROUP BY p.player_api_id, p.player_name ORDER BY AVG(a.finishing) DESC, p.player_api_id LIMIT 1",mismatch -> mismatch,"SELECT T1.player_name
+FROM Player AS T1
+JOIN Player_Attributes AS T2 ON T1.player_api_id = T2.player_api_id
+WHERE T1.height = (SELECT MAX(height) FROM Player WHERE height != (SELECT MIN(height) FROM Player))
+GROUP BY T1.player_api_id
+ORDER BY AVG(T2.finishing) DESC
+LIMIT 1;",False,,1,1.3733,1262,82,stop,0.0047975,"SELECT T1.player_name 
+FROM Player AS T1 
+JOIN Player_Attributes AS T2 ON T1.player_api_id = T2.player_api_id 
+WHERE T1.height = (SELECT MAX(height) FROM Player WHERE height BETWEEN (SELECT MIN(height) FROM Player) AND (SELECT MAX(height) FROM Player)) 
+GROUP BY T1.player_name 
+ORDER BY AVG(T2.finishing) DESC 
+LIMIT 1;",False,,1,1.4119,1563,87,stop,0.0050221
+169,european_football_2,challenging,By what percentage is Ariel Borysiuk's overall rating in his latest attribute record higher than Paulin Puel's latest overall rating? Round to two decimals.,,qwen2.5:7b,"WITH latest AS ( SELECT p.player_name, a.overall_rating, ROW_NUMBER() OVER (PARTITION BY p.player_api_id ORDER BY a.date DESC, a.id DESC) AS rn FROM Player AS p JOIN Player_Attributes AS a ON a.player_api_id = p.player_api_id WHERE p.player_name IN ('Ariel Borysiuk', 'Paulin Puel') ) SELECT ROUND(100.0 * (MAX(CASE WHEN player_name = 'Ariel Borysiuk' THEN overall_rating END) - MAX(CASE WHEN player_name = 'Paulin Puel' THEN overall_rating END)) / NULLIF(MAX(CASE WHEN player_name = 'Paulin Puel' THEN overall_rating END), 0), 2) FROM latest WHERE rn = 1",mismatch -> error,"SELECT 
+ROUND((p1.overall_rating - p2.overall_rating) / p2.overall_rating * 100, 2) AS rating_difference_percentage
+FROM 
+(SELECT overall_rating 
+ FROM Player_Attributes 
+ WHERE player_api_id = (SELECT player_api_id FROM Player WHERE player_name = 'Ariel Borysiuk') 
+ ORDER BY date DESC 
+ LIMIT 1) p1,
+(SELECT overall_rating 
+ FROM Player_Attributes 
+ WHERE player_api_id = (SELECT player_api_id FROM Player WHERE player_name = 'Paulin Puel') 
+ ORDER BY date DESC 
+ LIMIT 1) p2;",False,,1,2.1963,1270,133,stop,0.0058273,"SELECT ROUND(100 * (p1.overall_rating - p2.overall_rating) / NULLIF(p2.overall_rating, 0), 2) AS rating_difference_percentage 
+FROM Player_Attributes AS p1 
+JOIN Player AS pl1 ON p1.player_api_id = pl1.player_api_id 
+JOIN Player_Attributes AS p2 
+ON p2.player_api_id = pl1.player_api_id 
+AND p2.date = (SELECT MAX(date) FROM Player_Attributes WHERE player_api_id = pl1.player_api_id) 
+WHERE pl1.player_name = 'Ariel Borysiuk' 
+JOIN Player_Attributes AS p3 
+ON p3.player_api_id = (SELECT player_api_id FROM Player WHERE player_name = 'Paulin Puel') 
+AND p3.date = (SELECT MAX(date) FROM Player_Attributes WHERE player_api_id = (SELECT player_api_id FROM Player WHERE player_name = 'Paulin Puel')) 
+WHERE p1.date = (SELECT MAX(date) FROM Player_Attributes WHERE player_api_id = (SELECT player_api_id FROM Player WHERE player_name = 'Ariel Borysiuk'))",False,"near ""JOIN"": syntax error",,3.783,1571,237,stop,0.0056509
+238,financial,challenging,"I want to know whether our small, healthy loans are concentrated in richer or poorer districts before we decide where to grow the small-loan business. Please give me one number: the average district salary, rounded to two decimals, across the districts where the accounts holding these loans are located. The cohort is loans with an approved amount below 100,000 that are still running without issues.",Loan status C means the contract is running with no problems so far. District average salary is the average salary recorded for a district.,qwen2.5:7b,"SELECT ROUND(AVG(d.A11), 2) AS average_district_salary FROM district d WHERE d.district_id IN (SELECT a.district_id FROM account a WHERE a.account_id IN (SELECT l.account_id FROM loan l WHERE l.amount < 100000 AND l.status = 'C'))",mismatch -> mismatch,"SELECT ROUND(AVG(district.A2), 2) AS average_salary
+FROM loan
+JOIN account ON loan.account_id = account.account_id
+JOIN district ON account.district_id = district.district_id
+WHERE loan.amount < 100000 AND loan.status = 'C';",False,,1,1.2476,422,66,stop,0.0063093,"SELECT ROUND(AVG(d.A2), 2) AS average_salary
+FROM district AS d
+JOIN account AS a ON d.district_id = a.district_id
+JOIN loan AS l ON a.account_id = l.account_id
+WHERE l.amount < 100000 AND l.status = 'C';",False,,1,1.24,721,67,stop,0.0036831
+195,financial,simple,In which district did the female client born on 1976-01-29 open her account?,,qwen2.5:7b,SELECT DISTINCT d.A2 FROM client AS c JOIN disp AS x ON x.client_id = c.client_id JOIN account AS a ON a.account_id = x.account_id JOIN district AS d ON d.district_id = a.district_id WHERE c.gender = 'F' AND c.birth_date = '1976-01-29' ORDER BY d.A2,error -> error,"SELECT district.district_id
+FROM client
+JOIN account ON client.client_id = account.district_id
+WHERE client.gender = 'F' AND client.birth_date = '1976-01-29';",False,no such column: district.district_id,,0.8296,340,50,stop,0.010659,"SELECT d.district_id
+FROM client AS c
+JOIN account AS a ON c.client_id = a.client_id
+JOIN district AS d ON c.district_id = d.district_id
+WHERE c.gender = 'F' AND c.birth_date = '1976-01-29'",False,no such column: a.client_id,,1.0324,641,64,stop,0.0047446
+198,financial,moderate,"For accounts opened from 1995 through 2000 in East Bohemia districts, list each account ID and its statement-issuance frequency.",,qwen2.5:7b,"SELECT T1.account_id, T1.frequency FROM account AS T1 INNER JOIN district AS T2 ON T1.district_id = T2.district_id WHERE T2.A3 = 'east Bohemia' AND STRFTIME('%Y', T1.date) BETWEEN '1995' AND '2000'",mismatch -> mismatch,"SELECT account.account_id, account.frequency 
+FROM account 
+JOIN district ON account.district_id = district.district_id 
+WHERE district.A2 = 'East Bohemia' AND account.date BETWEEN '1995-01-01' AND '2000-12-31';",False,,0,1.1214,350,68,stop,0.0051933,"SELECT a.account_id, a.frequency 
+FROM account AS a 
+JOIN district AS d ON a.district_id = d.district_id 
+JOIN disp AS dp ON a.account_id = dp.account_id 
+WHERE d.A14 = 'East Bohemia' AND strftime('%Y', a.date) BETWEEN '1995' AND '2000'",False,,0,1.2215,651,75,stop,0.0049504
+203,financial,challenging,"We're reviewing our first month of operations. Looking at the districts where we opened at least one account during that first month, which district had the largest population, and how many inhabitants does it have? If several districts tie for the largest population, list all of them with their populations.",The bank's first month of operation is the calendar month in which its earliest account was opened.,qwen2.5:7b,"WITH first_month AS (SELECT strftime('%Y-%m', MIN(date)) AS ym FROM account), first_month_districts AS (SELECT DISTINCT district_id FROM account WHERE strftime('%Y-%m', date) = (SELECT ym FROM first_month)), cohort AS (SELECT d.A2 AS district_name, CAST(d.A4 AS INTEGER) AS inhabitants FROM district d JOIN first_month_districts f ON d.district_id = f.district_id) SELECT district_name, inhabitants FROM cohort WHERE inhabitants = (SELECT MAX(inhabitants) FROM cohort)",error -> mismatch,"SELECT district.district_id, district.A1 AS population
+FROM district
+JOIN account ON district.district_id = account.district_id
+WHERE account.date >= (SELECT MIN(date) FROM account)
+GROUP BY district.district_id, district.A1
+HAVING COUNT(account.account_id) >= ALL (
+    SELECT COUNT(account.account_id)
+    FROM district
+    JOIN account ON district.district_id = account.district_id
+    WHERE account.date >= (SELECT MIN(date) FROM account)
+    GROUP BY district.district_id
+)
+ORDER BY district.A1 DESC;",False,"near ""ALL"": syntax error",,1.9675,391,120,stop,0.0047473,"WITH first_month AS (
+    SELECT date(min(date), 'start of month') AS first_month_date, account.district_id
+    FROM account
+    GROUP BY account.district_id
+    HAVING MIN(date) >= date('now', 'start of year', '-1 year')
+), population AS (
+    SELECT district.district_id, district.A2 + district.A3 + district.A4 + district.A5 + district.A6 + district.A7 + district.A8 + district.A9 + district.A10 + district.A11 + district.A12 + district.A13 + district.A14 + district.A15 + district.A16 AS population
+    FROM district
+    JOIN first_month ON district.district_id = first_month.district_id
+)
+SELECT district_id, population
+FROM population
+GROUP BY district_id, population
+HAVING population = (SELECT MAX(population) FROM population)
+ORDER BY population DESC;",False,,0,3.1334,690,194,stop,0.0052634
+235,financial,challenging,"I'd like a district-by-district picture of where our classic-card-holding account owners send money outside the bank. For every district, give me: the district name, the number of clients who own an account and hold a classic credit card, the number of external accounts at other banks those clients paid through outgoing payments, and the total amount of those outgoing payments. A district means the district of the branch where the owned account is held — not the client's home district — and each client and every outgoing payment from the account they own counts toward that account's branch district. Include every district, even ones with no such clients or no such outgoing payments (show zeros). Use the whole recorded payment history. Order by total amount paid from highest to lowest, and alphabetically by district name when totals tie. Don't round the totals.",An account owner is the client recorded as 'OWNER' on the account. An outgoing payment is a transaction recorded with type 'VYDAJ' (money paid out of the account). An external account is an account held at another bank to which the account holder sends money; the receiving bank together with the receiving account number identifies it.,qwen2.5:7b,"WITH holders AS ( SELECT dp.client_id, dp.account_id, a.district_id FROM card c JOIN disp dp ON dp.disp_id = c.disp_id AND dp.type = 'OWNER' JOIN account a ON a.account_id = dp.account_id WHERE c.type = 'classic' ) SELECT d.A2 AS district, COUNT(DISTINCT h.client_id) AS classic_card_holders, COUNT(DISTINCT t.account) AS external_accounts_paid, COALESCE(SUM(t.amount), 0) AS total_amount_paid FROM district d LEFT JOIN holders h ON h.district_id = d.district_id LEFT JOIN trans t ON t.account_id = h.account_id AND t.type = 'VYDAJ' AND t.account > 0 GROUP BY d.district_id, d.A2 ORDER BY total_amount_paid DESC, district ASC",error -> error,"SELECT 
+    d.district_name,
+    COUNT(DISTINCT c.client_id) AS classic_card_holders,
+    COUNT(DISTINCT o.account_id) AS external_accounts,
+    SUM(t.amount) AS total_amount_paid
+FROM 
+    district d
+JOIN 
+    account a ON d.district_id = a.district_id
+JOIN 
+    card ca ON a.account_id = ca.account_id
+JOIN 
+    client c ON a.client_id = c.client_id
+JOIN 
+    order o ON a.account_id = o.account_id
+JOIN 
+    trans t ON o.account_id = t.account_id
+WHERE 
+    ca.type = 'classic' 
+    AND t.type = 'VYDAJ'
+GROUP BY 
+    d.district_name
+ORDER BY 
+    SUM(t.amount) DESC, 
+    d.district_name ASC;",False,"near ""order"": syntax error",,2.9732,551,177,stop,0.004983,"WITH classic_cardholders AS (
+    SELECT DISTINCT a.account_id, c.district_id
+    FROM account AS a
+    JOIN disp AS d ON a.account_id = d.account_id
+    JOIN card AS c ON d.disp_id = c.disp_id
+    WHERE c.type = 'classic'
+),
+outgoing_payments AS (
+    SELECT t.account_id, t.amount
+    FROM trans AS t
+    WHERE t.type = 'VYDAJ' AND t.k_symbol != 'internal'
+),
+client_count AS (
+    SELECT cc.district_id, COUNT(DISTINCT cc.account_id) AS classic_cardholder_count
+    FROM classic_cardholders AS cc
+    GROUP BY cc.district_id
+),
+external_account_count AS (
+    SELECT op.account_id, COUNT(DISTINCT op.account_id) AS external_account_count
+    FROM outgoing_payments AS op
+    GROUP BY op.account_id
+),
+district_summary AS (
+    SELECT
+        d.district_id,
+        d.A2 AS district_name,
+        COALESCE(cc.classic_cardholder_count, 0) AS classic_cardholder_count,
+        COALESCE(eac.external_account_count, 0) AS external_account_count,
+        COALESCE(SUM(op.amount), 0) AS total_amount_paid
+    FROM district AS d
+    LEFT JOIN client_count AS cc ON d.district_id = cc.district_id
+    LEFT JOIN external_account_count AS eac ON cc.account_id = eac.account_id
+    GROUP BY d.district_id
+)
+SELECT
+    district_name,
+    classic_cardholder_count,
+    external_account_count,
+    total_amount_paid
+FROM district_summary
+ORDER BY total_amount_paid DESC, district_name ASC;",False,no such column: c.district_id,,5.7916,850,350,stop,0.0047313
+278,formula_1,challenging,"For my monthly recap I need the fastest pit stop made during any F1 race held in September 2016. Please tell me the driver's full name, the pit stop time, the name of the race where it happened, the circuit name, and the circuit location. If two or more pit stops share the fastest time, list each of them with its own driver, race, circuit name and circuit location.","By pit stop time I mean the elapsed time of a pit stop, from the car arriving at its pit to rejoining the race.",qwen2.5:7b,"WITH scope AS (SELECT ps.driverId, ps.duration, ps.milliseconds, r.raceId FROM pitStops ps JOIN races r ON r.raceId = ps.raceId WHERE r.date >= '2016-09-01' AND r.date < '2016-10-01') SELECT d.forename || ' ' || d.surname AS driver_name, s.duration AS pit_stop_time, r.name AS race_name, c.name AS circuit_name, c.location AS circuit_location FROM scope s JOIN drivers d ON d.driverId = s.driverId JOIN races r ON r.raceId = s.raceId JOIN circuits c ON c.circuitId = r.circuitId WHERE s.milliseconds = (SELECT MIN(milliseconds) FROM scope)",error -> error,"SELECT 
+    d.forename, 
+    d.surname, 
+    p.time, 
+    r.name, 
+    c.name, 
+    c.location
+FROM 
+    pit_stops p
+JOIN 
+    races r ON p.raceId = r.raceId
+JOIN 
+    circuits c ON r.circuitId = c.circuitId
+JOIN 
+    drivers d ON p.driverId = d.driverId
+WHERE 
+    r.date LIKE '2016-09-%'
+ORDER BY 
+    p.time",False,no such table: pit_stops,,2.1137,638,114,stop,0.0036577,"SELECT 
+    d.forename, 
+    d.surname, 
+    p.duration AS pit_stop_time, 
+    r.name AS race_name, 
+    c.name AS circuit_name, 
+    c.location 
+FROM 
+    pit_stops p 
+JOIN 
+    races r ON p.raceId = r.raceId 
+JOIN 
+    circuits c ON r.circuitId = c.circuitId 
+JOIN 
+    drivers d ON p.driverId = d.driverId 
+WHERE 
+    strftime('%Y-%m', r.date) = '2016-09' 
+AND 
+    p.duration = (SELECT MIN(duration) FROM pit_stops WHERE raceId IN (SELECT raceId FROM races WHERE strftime('%Y-%m', date) = '2016-09')) 
+ORDER BY 
+    p.duration;",False,no such table: pit_stops,,3.0993,937,172,stop,0.0048442
+242,formula_1,moderate,"Which driver won the most recorded races? Give their first name, last name, nationality, and highest recorded driver-standings points total.",,qwen2.5:7b,"WITH wins AS (SELECT driverId, COUNT(*) AS win_count FROM results WHERE positionOrder = 1 GROUP BY driverId), winner AS (SELECT driverId FROM wins ORDER BY win_count DESC, driverId LIMIT 1) SELECT d.forename, d.surname, d.nationality, (SELECT MAX(s.points) FROM driverStandings AS s WHERE s.driverId = d.driverId) FROM winner AS w JOIN drivers AS d ON d.driverId = w.driverId",mismatch -> mismatch,"SELECT d.forename, d.surname, d.nationality, MAX(ds.points) 
+FROM drivers d 
+JOIN driverStandings ds ON d.driverId = ds.driverId 
+GROUP BY d.driverId 
+ORDER BY MAX(ds.points) DESC 
+LIMIT 1;",False,,1,0.9764,555,59,stop,0.0054969,"SELECT d.forename, d.surname, d.nationality, MAX(ds.points) 
+FROM drivers AS d 
+JOIN driverStandings AS ds ON d.driverId = ds.driverId 
+WHERE ds.position = 1 
+GROUP BY d.driverId 
+ORDER BY MAX(ds.points) DESC 
+LIMIT 1;",False,,1,1.0635,856,64,stop,0.0060654
+244,formula_1,challenging,What percentage of Japanese-driver race entries from 2007 through 2009 matched their race winner's recorded lap count? Round to two decimals.,,qwen2.5:7b,"SELECT ROUND(100.0 * SUM(CASE WHEN x.laps = (SELECT y.laps FROM results AS y WHERE y.raceId = x.raceId AND y.positionOrder = 1 ORDER BY y.resultId LIMIT 1) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM results AS x JOIN races AS r ON r.raceId = x.raceId JOIN drivers AS d ON d.driverId = x.driverId WHERE d.nationality = 'Japanese' AND r.year BETWEEN 2007 AND 2009",error -> mismatch,"SELECT 
+    ROUND(
+        SUM(CASE 
+            WHEN d.nationality = 'Japanese' 
+            AND r.year BETWEEN 2007 AND 2009 
+            AND r.position = ws.position 
+            THEN 1 
+            ELSE 0 
+        END) * 100.0 / COUNT(*) 
+    , 2) AS percentage
+FROM 
+    drivers d
+JOIN 
+    results r ON d.driverId = r.driverId
+JOIN 
+    constructorStandings cs ON r.constructorId = cs.constructorId AND r.raceId = cs.raceId
+JOIN 
+    races ra ON r.raceId = ra.raceId
+JOIN 
+    driverStandings ws ON r.raceId = ws.raceId AND d.driverId = ws.driverId
+WHERE 
+    ra.year BETWEEN 2007 AND 2009",False,no such column: r.year,,3.0693,560,189,stop,0.0046757,"SELECT ROUND(1.0 * COUNT(*) / NULLIF((SELECT COUNT(*) FROM results WHERE driver.nationality = 'Japanese' AND race.year BETWEEN 2007 AND 2009), 0) * 100, 2) AS percentage
+FROM results AS r
+JOIN races AS race ON r.raceId = race.raceId
+JOIN drivers AS driver ON r.driverId = driver.driverId
+WHERE r.position = 1 AND race.year BETWEEN 2007 AND 2009 AND r.laps = (SELECT laps FROM lapTimes WHERE raceId = r.raceId AND driverId = r.driverId ORDER BY position ASC LIMIT 1)",False,,1,2.4086,861,147,stop,0.005266
+292,formula_1,challenging,"For the 2017 Italian Grand Prix, I need the list of drivers who were eliminated after the first qualifying session. Give me one row per eliminated driver with their reference name, ordered by their first-segment time from slowest to fastest. If two eliminated drivers have the same first-segment time, list the one with the lower driverId first.",Eliminated after the first qualifying session means the driver took part in qualifying but did not go out in the second qualifying session.,qwen2.5:7b,"SELECT d.driverRef FROM qualifying q JOIN races r ON r.raceId = q.raceId JOIN drivers d ON d.driverId = q.driverId WHERE r.name = 'Italian Grand Prix' AND r.year = 2017 AND q.q1 IS NOT NULL AND (q.q2 IS NULL OR q.q2 = '') ORDER BY q.q1 DESC, d.driverId",error -> error,"SELECT d.driverRef, q1
+FROM drivers d
+JOIN qualifying q ON d.driverId = q.driverId AND d.raceId = q.raceId
+JOIN races r ON d.raceId = r.raceId
+WHERE r.year = 2017 AND r.name = 'Italian Grand Prix' AND q.position > 0 AND q.position < 12
+ORDER BY q1, d.driverId",False,no such column: d.raceId,,1.5819,624,94,stop,0.0037923,"SELECT q.driverRef, q.q1
+FROM qualifying AS q
+JOIN races AS r ON q.raceId = r.raceId
+JOIN drivers AS d ON q.driverId = d.driverId
+WHERE r.year = 2017 AND r.name = 'Italian Grand Prix' AND q.position > 0
+ORDER BY q.q1, d.driverId ASC",False,no such column: q.driverRef,,1.348,923,78,stop,0.0055266
+256,formula_1,challenging,"For the 2010 Formula 1 season, how many drivers did Lucas di Grassi qualify ahead of? I want a single number: the count of drivers he out-qualified over the whole season. By 'qualify ahead of' I mean recording a better qualifying position than that driver in the same race, with a lower position number being better. The 2010 season means the races held in the year 2010.",qualifying position: the starting slot a driver earns in the qualifying session before a race,qwen2.5:7b,SELECT COUNT(DISTINCT T2.driverId) AS drivers_qualified_ahead_of FROM qualifying AS T1 JOIN qualifying AS T2 ON T2.raceId = T1.raceId AND T2.position > T1.position JOIN drivers AS D ON D.driverId = T1.driverId JOIN races AS R ON R.raceId = T1.raceId WHERE D.forename = 'Lucas' AND D.surname = 'di Grassi' AND R.year = 2010;,mismatch -> mismatch,"SELECT COUNT(*) 
+FROM qualifying q1
+JOIN qualifying q2 ON q1.raceId = q2.raceId AND q1.position > q2.position
+JOIN drivers d ON q1.driverId = d.driverId
+WHERE d.surname = 'di Grassi' AND d.forename = 'Lucas' AND q1.raceId IN (
+    SELECT raceId 
+    FROM races 
+    WHERE YEAR = 2010
+)",False,,1,1.6467,636,98,stop,0.0050213,"SELECT COUNT(*) 
+FROM (
+    SELECT q1.driverId 
+    FROM qualifying AS q1 
+    JOIN races AS r ON q1.raceId = r.raceId 
+    WHERE r.year = 2010 
+    AND q1.driverId = (SELECT driverId FROM drivers WHERE driverRef = 'di Grassi_Lucas_1') 
+    AND q1.position < (
+        SELECT q2.position 
+        FROM qualifying AS q2 
+        JOIN races AS r2 ON q2.raceId = r2.raceId 
+        WHERE r2.year = 2010 
+        AND q2.driverId = (SELECT driverId FROM drivers WHERE driverRef = 'di Grassi_Lucas_1') 
+    )
+) AS qualified_ahead;",False,,1,2.7366,935,162,stop,0.0054202
+309,student_club,challenging,"For our end-of-year report, I need one figure: the average number of members who attended each event that carried a budget line for advertising, covering every such event across the club's records regardless of when it took place. Please give it as a single number rounded to two decimal places.",A budget line for advertising means a budget entry whose category is advertising.,qwen2.5:7b,"WITH att AS (SELECT link_to_event, COUNT(DISTINCT link_to_member) AS members FROM attendance GROUP BY link_to_event) SELECT ROUND(AVG(COALESCE(att.members, 0)), 2) AS average_attendance FROM event AS T1 INNER JOIN budget AS T2 ON T2.link_to_event = T1.event_id AND T2.category = 'Advertisement' LEFT JOIN att ON att.link_to_event = T1.event_id",error -> mismatch,"SELECT ROUND(COUNT(DISTINCT T1.link_to_member) / COUNT(DISTINCT T3.event_id), 2) AS average_attendance
+FROM attendance T1
+JOIN budget T3 ON T1.link_to_event = T3.link_to_event
+JOIN event T4 ON T3.link_to_event = T4.event_id
+WHERE T3.category = 'advertising'",False,no such column: T3.event_id,,1.4889,372,83,stop,0.0042397,"SELECT ROUND(AVG(a.link_to_member), 2) 
+FROM attendance AS a
+JOIN budget AS b ON a.link_to_event = b.link_to_event
+JOIN event AS e ON a.link_to_event = e.event_id
+WHERE b.category = 'advertising'",False,,1,1.0493,671,56,stop,0.0050359
+299,student_club,moderate,Which closed events are tied for the highest ratio of total spending to total budget amount?,,qwen2.5:7b,"WITH ratios AS ( SELECT e.event_id, e.event_name, CAST(SUM(b.spent) AS DECIMAL(20,4)) / NULLIF(SUM(b.amount), 0) AS ratio FROM event AS e JOIN budget AS b ON b.link_to_event = e.event_id WHERE e.status = 'Closed' GROUP BY e.event_id, e.event_name HAVING SUM(b.amount) > 0 ) SELECT event_name FROM ratios WHERE ratio = (SELECT MAX(ratio) FROM ratios)",mismatch -> error,"SELECT e.event_name, e.event_id, SUM(b.spent) AS total_spent, SUM(b.amount) AS total_budget, SUM(b.spent) / SUM(b.amount) AS spending_ratio
+FROM event e
+JOIN budget b ON e.event_id = b.link_to_event
+WHERE e.status = 'closed'
+GROUP BY e.event_id
+ORDER BY spending_ratio DESC
+LIMIT 1;",False,,0,1.411,318,86,stop,0.0052515,"SELECT e.event_name 
+FROM event AS e
+JOIN budget AS b ON e.event_id = b.link_to_event
+WHERE e.status = 'closed'
+GROUP BY e.event_id
+HAVING MAX(1.0 * SUM(b.spent) / NULLIF(SUM(b.amount), 0))
+ORDER BY SUM(b.spent) / NULLIF(SUM(b.amount), 0) DESC
+LIMIT 1;",False,misuse of aggregate function SUM(),,1.3683,619,86,stop,0.005214
+297,student_club,simple,"What note was recorded for the fundraising proceeds received on September 14, 2019?",,qwen2.5:7b,SELECT notes FROM income WHERE source = 'Fundraising' AND date_received = '2019-09-14',match -> mismatch,"SELECT notes 
+FROM income 
+WHERE date_received = '2019-09-14';",True,,1,0.4578,322,27,stop,0.0053876,SELECT notes FROM income WHERE date_received = '2019-09-14' AND source = 'fundraising proceeds' LIMIT 1;,False,,0,0.5606,623,33,stop,0.005309
+303,student_club,challenging,"I'm reviewing our roster against the catalog and want to see how much of the College of Humanities and Social Sciences' coverage our members actually hold, department by department. For each department in that college, give me: the department's name, the majors it offers, the majors held by at least one of our members, and the average members per major it offers, rounded to two decimals. Membership is as currently listed in the member records, and count a department as belonging to the college when any of its majors sits in the college.",College of Humanities and Social Sciences: one of the colleges that houses departments offering majors.,qwen2.5:7b,"SELECT m.department, COUNT(DISTINCT m.major_id) AS majors_offered, COUNT(DISTINCT mem.link_to_major) AS majors_held, ROUND(1.0 * COUNT(DISTINCT mem.member_id) / COUNT(DISTINCT m.major_id), 2) AS avg_members_per_major FROM major m LEFT JOIN member mem ON mem.link_to_major = m.major_id WHERE m.college = 'College of Humanities and Social Sciences' GROUP BY m.department",mismatch -> error,"SELECT 
+    m.department AS department_name,
+    ma.major_name AS major_offered,
+    ma.major_name AS major_held,
+    ROUND(COUNT(DISTINCT mem.member_id) / COUNT(DISTINCT ma.major_name), 2) AS average_members_per_major
+FROM 
+    major ma
+JOIN 
+    member mem ON mem.link_to_major = ma.major_id
+JOIN 
+    zip_code z ON z.zip_code = mem.zip
+JOIN 
+    major m ON m.major_id = ma.major_id
+WHERE 
+    ma.college = 'College of Humanities and Social Sciences'
+GROUP BY 
+    m.department, ma.major_name
+ORDER BY 
+    m.department, ma.major_name;",False,,6,2.472,424,147,stop,0.0053047,"SELECT 
+    d.department, 
+    d.major_name, 
+    GROUP_CONCAT(DISTINCT m.major_name) AS held_majors, 
+    ROUND(COUNT(DISTINCT m.member_id) * 1.0 / COUNT(DISTINCT d.major_name), 2) AS avg_members_per_major 
+FROM 
+    major AS m 
+JOIN 
+    department AS d ON m.department = d.department_id 
+JOIN 
+    member AS mem ON mem.link_to_major = m.major_id 
+JOIN 
+    college AS c ON c.college_id = d.college_id 
+WHERE 
+    c.college_name = 'College of Humanities and Social Sciences' 
+GROUP BY 
+    d.department_id, d.department, d.major_name 
+ORDER BY 
+    d.department, d.major_name;",False,no such table: department,,2.6418,723,163,stop,0.0045912
+320,student_club,challenging,"I'm putting together a recruitment report for the colleges and want to know which parts of the university our club's membership actually draws from. For every person on the roster-regardless of their position in the club-look at their major, and the college that houses the department offering that major. Which college or colleges do the most majors on our roster come from, and how many majors is that? If there's a tie at the top, give me every college tied at that count. Please list the colleges in alphabetical order by college name, and return just each college's name and its number of majors.",Major: a field of study offered by a department housed in a college.,qwen2.5:7b,"WITH cnt AS (SELECT mj.college AS college, COUNT(DISTINCT mj.major_id) AS majors FROM member m JOIN major mj ON mj.major_id = m.link_to_major GROUP BY mj.college) SELECT college, majors FROM cnt WHERE majors = (SELECT MAX(majors) FROM cnt) ORDER BY college",error -> error,"SELECT 
+    m.college, 
+    COUNT(DISTINCT m.major_id) AS major_count 
+FROM 
+    member m 
+JOIN 
+    major ma ON m.link_to_major = ma.major_id 
+GROUP BY 
+    m.college 
+ORDER BY 
+    m.college ASC, 
+    major_count DESC;",False,no such column: m.college,,1.241,436,70,stop,0.0047816,"SELECT T2.college, COUNT(T1.major_name) AS major_count 
+FROM major AS T1 
+JOIN member AS T2 ON T1.major_id = T2.link_to_major 
+GROUP BY T2.college 
+ORDER BY T2.college, major_count DESC;",False,no such column: T2.college,,0.9833,735,58,stop,0.0059844
+378,superhero,challenging,"I'm preparing a report on Marvel's roster and want to gauge how heroic their catalogued heroes are. Among Marvel Comics superheroes whose civilian full name is documented, what percentage are good? Please give me just that single percentage, rounded to two decimal places. Note: the percentage should be taken over all Marvel Comics superheroes with a known full name - those whose moral alignment is unknown still count toward the total, just not as good.","Good refers to alignment = 'Good'. A full name means the hero's real-world civilian identity, i.e. an actual person's name such as 'Charles Chandler' or 'Richard Milhouse Jones'.",qwen2.5:7b,"SELECT ROUND(CAST(SUM(CASE WHEN T3.alignment = 'Good' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*), 2) AS percentage FROM superhero AS T1 INNER JOIN publisher AS T2 ON T1.publisher_id = T2.id LEFT JOIN alignment AS T3 ON T1.alignment_id = T3.id WHERE T2.publisher_name = 'Marvel Comics' AND T1.full_name IS NOT NULL AND T1.full_name <> '-'",error -> error,"SELECT CAST(SUM(CASE WHEN T1.alignment = 'Good' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*)
+FROM superhero AS T1
+JOIN publisher AS T2 ON T1.publisher_id = T2.id
+WHERE T2.publisher_name = 'Marvel Comics' AND T1.full_name IS NOT NULL",False,no such column: T1.alignment,,1.4956,391,79,stop,0.0057996,"SELECT ROUND(COUNT(CASE WHEN a.alignment = 'Good' THEN s.superhero_name ELSE NULL END) * 1.0 / COUNT(s.superhero_name) * 100, 2) AS percentage_good
+FROM superhero AS s
+JOIN publisher AS p ON s.publisher_id = p.id
+JOIN alignment AS a ON s.alignment_id = a.id
+JOIN colour AS sc ON s.skin_colour_id = sc.id
+JOIN colour AS hc ON s.hair_colour_id = hc.id
+JOIN colour AS ec ON s.eye_colour_id = ec.id
+JOIN gender AS g ON s.gender_id = g.id
+JOIN race AS r ON s.race_id = r.id
+JOIN attribute AS ha ON s.id = ha.hero_id
+WHERE p.publisher_name = 'Marvel Comics' AND s.full_name IS NOT NULL",False,no such column: ha.hero_id,,2.8145,690,170,stop,0.0046527
+338,superhero,moderate,What known full names belong to superheroes tied for the highest strength attribute value?,,qwen2.5:7b,SELECT DISTINCT s.full_name FROM superhero AS s JOIN hero_attribute AS ha ON ha.hero_id = s.id JOIN attribute AS a ON a.id = ha.attribute_id WHERE a.attribute_name = 'Strength' AND ha.attribute_value = ( SELECT MAX(ha2.attribute_value) FROM hero_attribute AS ha2 JOIN attribute AS a2 ON a2.id = ha2.attribute_id WHERE a2.attribute_name = 'Strength' ) AND s.full_name IS NOT NULL AND s.full_name <> '-' ORDER BY s.full_name ASC,mismatch -> error,"SELECT s.full_name
+FROM superhero s
+JOIN hero_attribute ha ON s.id = ha.hero_id
+JOIN attribute a ON ha.attribute_id = a.id
+JOIN superpower p ON s.id IN (
+    SELECT hero_id
+    FROM hero_power hp
+    JOIN superpower sp ON hp.power_id = sp.id
+    WHERE power_name = 'Strength'
+)
+WHERE a.attribute_name = 'Strength'
+GROUP BY s.full_name
+HAVING ha.attribute_value = (
+    SELECT MAX(attribute_value)
+    FROM hero_attribute
+    WHERE attribute_id = (
+        SELECT id
+        FROM attribute
+        WHERE attribute_name = 'Strength'
+    )
+)",False,,0,2.2546,280,136,stop,0.0061635,"SELECT s.superhero_name 
+FROM superhero AS s
+JOIN hero_attribute AS ha ON s.id = ha.hero_id
+JOIN attribute AS a ON ha.attribute_id = a.id
+JOIN superpower AS sp ON s.id = sp.hero_id
+WHERE a.attribute_name = 'strength'
+AND ha.attribute_value = (
+    SELECT MAX(attribute_value) 
+    FROM hero_attribute 
+    WHERE attribute_id = (
+        SELECT id 
+        FROM attribute 
+        WHERE attribute_name = 'strength'
+    )
+)",False,no such column: sp.hero_id,,1.6023,581,101,stop,0.0041746
+355,superhero,challenging,"What is the average weight in kilograms of the DC Comics heroes whose eye colour is also shared by at least one Marvel Comics hero? Leave out any heroes whose weight is unknown, round the result to the nearest kilogram, and treat 'No Colour' as an eye colour like any other when matching between publishers. I just want that single number.",,qwen2.5:7b,SELECT ROUND(AVG(CASE WHEN s.weight_kg > 0 THEN s.weight_kg END)) AS average_weight_kg FROM superhero AS s JOIN publisher AS p ON s.publisher_id = p.id WHERE p.publisher_name = 'DC Comics' AND s.eye_colour_id IN (SELECT s2.eye_colour_id FROM superhero AS s2 JOIN publisher AS p2 ON s2.publisher_id = p2.id WHERE p2.publisher_name = 'Marvel Comics'),error -> mismatch,"SELECT ROUND(AVG(T2.weight_kg)) 
+FROM superhero AS T1 
+JOIN publisher AS T3 ON T1.publisher_id = T3.id 
+JOIN superhero AS T4 ON T1.eye_colour_id = T4.eye_colour_id 
+JOIN publisher AS T5 ON T4.publisher_id = T5.id 
+JOIN publisher AS T6 ON 'DC Comics' = T6.publisher_name 
+JOIN colour AS T7 ON T1.eye_colour_id = T7.id 
+JOIN colour AS T8 ON T4.eye_colour_id = T8.id 
+JOIN superhero AS T9 ON T8.id = T9.eye_colour_id 
+JOIN publisher AS T10 ON T9.publisher_id = T10.id 
+JOIN publisher AS T11 ON 'Marvel Comics' = T11.publisher_name 
+JOIN superhero AS T12 ON T1.eye_colour_id = T12.eye_colour_id 
+JOIN publisher AS T13 ON T12.publisher_id = T13.id 
+JOIN publisher AS T14 ON 'DC Comics' = T14.publisher_name 
+JOIN colour AS T15 ON T1.eye_colour_id = T15.id 
+JOIN colour AS T16 ON 'No Colour' = T16.colour 
+JOIN colour AS T17 ON T16.id = T17.id 
+JOIN colour AS T18 ON T17.id = T18.id 
+JOIN colour AS T19 ON T18.id = T19.id 
+JOIN colour AS T20 ON T19.id = T20.id 
+JOIN colour AS T21 ON T20.id = T21.id 
+JOIN colour AS T22 ON T21.id = T22.id 
+JOIN colour AS T23 ON T22.id = T23.id 
+JOIN colour AS T24",False,no such column: T2.weight_kg,,6.247,334,384,length,0.0047772,"SELECT ROUND(AVG(s.weight_kg)) 
+FROM superhero AS s
+JOIN publisher AS p ON s.publisher_id = p.id
+JOIN colour AS c ON s.eye_colour_id = c.id
+WHERE p.publisher_name = 'DC Comics' 
+AND c.colour IN (
+    SELECT c.colour 
+    FROM superhero AS s2
+    JOIN publisher AS p2 ON s2.publisher_id = p2.id
+    JOIN colour AS c ON s2.eye_colour_id = c.id
+    WHERE p2.publisher_name = 'Marvel Comics'
+) 
+AND s.weight_kg IS NOT NULL",False,,1,1.9533,635,122,stop,0.0049187
+353,superhero,challenging,"Hey, following up on my count of the God / Eternal heroes – among those who are male, what's the average number of superpowers per hero? Just give me the average rounded to two decimal places.",A superpower is any power linked to a hero.,qwen2.5:7b,"WITH power_counts AS (SELECT s.id, (SELECT COUNT(*) FROM hero_power AS hp WHERE hp.hero_id = s.id) AS power_count FROM superhero AS s INNER JOIN race AS r ON s.race_id = r.id INNER JOIN gender AS g ON s.gender_id = g.id WHERE r.race = 'God / Eternal' AND g.gender = 'Male') SELECT ROUND(AVG(power_count), 2) AS average_superpowers FROM power_counts",error -> error,"SELECT ROUND(AVG(COUNT(power_id))::NUMERIC, 2) AS average_superpowers
+FROM superhero
+JOIN hero_power ON superhero.id = hero_power.hero_id
+JOIN hero_attribute ON superhero.id = hero_attribute.hero_id
+JOIN attribute ON hero_attribute.attribute_id = attribute.id
+WHERE attribute.attribute_name = 'gender' AND hero_attribute.attribute_value = 'male'
+GROUP BY superhero.id",False,"unrecognized token: "":""",,1.4347,317,86,stop,0.0047178,"SELECT ROUND(COUNT(s.power_id) * 1.0 / COUNT(DISTINCT h.id), 2) AS average_superpowers
+FROM superhero AS h
+JOIN gender AS g ON h.gender_id = g.id
+JOIN hero_power AS hp ON h.id = hp.hero_id
+JOIN superpower AS s ON hp.power_id = s.id
+WHERE g.gender_name = 'Male'",False,no such column: s.power_id,,1.3035,616,81,stop,0.0047118
+366,superhero,challenging,I'm putting together a physical profile of the green-skinned villain corner of the universe for a fan wiki page. Could you tell me the average height in centimetres and the average weight in kilograms of the green-skinned villains? Please average only over the characters whose measurement is actually on record - a character with no recorded height or weight shouldn't drag the average down - and round each average to two decimals. I just need those two numbers.,"By 'villain' I mean a character whose alignment is Bad, and by 'green-skinned' I mean a character whose skin colour is Green. Height in centimetres and weight in kilograms are the character's height_cm and weight_kg as commonly understood physical measurements.",qwen2.5:7b,"SELECT ROUND(AVG(CASE WHEN T1.height_cm > 0 THEN T1.height_cm END), 2) AS avg_height_cm, ROUND(AVG(CASE WHEN T1.weight_kg > 0 THEN T1.weight_kg END), 2) AS avg_weight_kg FROM superhero AS T1 INNER JOIN alignment AS T2 ON T1.alignment_id = T2.id INNER JOIN colour AS T3 ON T1.skin_colour_id = T3.id WHERE T2.alignment = 'Bad' AND T3.colour = 'Green'",mismatch -> mismatch,"SELECT 
+    ROUND(AVG(height_cm), 2) AS average_height_cm, 
+    ROUND(AVG(weight_kg), 2) AS average_weight_kg 
+FROM 
+    superhero 
+WHERE 
+    alignment_id = (SELECT id FROM alignment WHERE alignment = 'Bad') 
+    AND skin_colour_id = (SELECT id FROM colour WHERE colour = 'Green');",False,,1,1.3666,411,80,stop,0.0041663,"SELECT ROUND(CAST(SUM(height_cm) AS REAL) / NULLIF(COUNT(height_cm), 0), 2) AS avg_height_cm, ROUND(CAST(SUM(weight_kg) AS REAL) / NULLIF(COUNT(weight_kg), 0), 2) AS avg_weight_kg 
+FROM superhero 
+JOIN alignment ON superhero.alignment_id = alignment.id 
+JOIN colour ON superhero.skin_colour_id = colour.id 
+WHERE alignment.alignment = 'Bad' AND colour.colour = 'Green' AND height_cm IS NOT NULL AND weight_kg IS NOT NULL;",False,,1,1.9284,710,118,stop,0.0049985
+441,thrombosis_prediction,challenging,"I need to find lupus patients with liver lab abnormalities. Can you give me the ID and sex of every patient who has at least one total bilirubin (T-BIL) result at or above the upper normal limit of 1.2 mg/dL, and who has a confirmed diagnosis of systemic lupus erythematosus (SLE)? SLE counts if it's among the patient's confirmed diagnoses, even when other diseases are diagnosed or suspected alongside it, but a suspected SLE alone doesn't count. The diagnosis should be the patient's overall diagnosis, not something noted at a single examination. Please order results by sex, then patient ID, and return only the ID and sex.","T-BIL: total bilirubin; SLE: systemic lupus erythematosus; susp.: suspected, not a confirmed diagnosis",qwen2.5:7b,"SELECT p.ID, p.SEX FROM Patient AS p WHERE p.ID IN (SELECT ID FROM Laboratory WHERE ""T-BIL"" >= 1.2) AND instr(',' || REPLACE(p.Diagnosis, ' ', '') || ',', ',' || 'SLE' || ',') > 0 ORDER BY p.SEX, p.ID;",error -> error,"SELECT DISTINCT P.ID, P.SEX 
+FROM Patient P
+JOIN Examination E ON P.ID = E.ID
+JOIN Laboratory L ON P.ID = L.ID
+WHERE L.T-BIL >= 1.2 AND (SELECT COUNT(*) FROM Examination EX WHERE EX.ID = P.ID AND Diagnosis LIKE '%SLE%' AND Diagnosis NOT LIKE '%suspect%') > 0
+ORDER BY P.SEX, P.ID;",False,no such column: L.T,,1.6749,453,91,stop,0.0059103,"SELECT P.ID, P.SEX 
+FROM Patient AS P 
+JOIN Examination AS E ON P.ID = E.ID 
+JOIN Laboratory AS L ON E.ID = L.ID 
+WHERE L.T-BIL >= 1.2 
+AND P.Diagnosis LIKE '%SLE%' 
+AND (P.Diagnosis NOT LIKE '%susp.%' OR 'SLE' IN (SELECT Diagnosis FROM Examination WHERE ID = P.ID)) 
+GROUP BY P.ID, P.SEX 
+ORDER BY P.SEX, P.ID;",False,no such column: L.T,,1.9353,752,105,stop,0.0046899
+384,thrombosis_prediction,moderate,How many distinct patients with a triglyceride result of at least 200 were older than 50 on 2026-10-09?,,qwen2.5:7b,SELECT COUNT(*) FROM Patient AS p WHERE p.Birthday < '1976-10-09' AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.TG >= 200),error -> mismatch,"SELECT COUNT(DISTINCT P.ID)
+FROM Patient P
+JOIN Laboratory L ON P.ID = L.ID
+WHERE L.TG >= 200 AND P.Birthday <= DATE('2026-10-09') - INTERVAL (50 * 365) DAY",False,"near ""DAY"": syntax error",,1.1222,317,67,stop,0.0052751,"SELECT COUNT(DISTINCT p.ID) 
+FROM Patient AS p 
+JOIN Laboratory AS l ON p.ID = l.ID 
+WHERE l.TG >= 200 AND p.Birthday < DATE('2026-10-09') - 50 * 365;",False,,1,1.0625,618,63,stop,0.0052698
+385,thrombosis_prediction,challenging,"List patient IDs, sex, and completed age on 2026-10-09 for patients with at least one laboratory record showing glucose at least 180 and total cholesterol below 250.",,qwen2.5:7b,"SELECT p.ID, p.SEX, (CAST(SUBSTR(CAST('2026-10-09' AS CHAR(10)), 1, 4) AS DECIMAL(4,0)) - CAST(SUBSTR(CAST(p.Birthday AS CHAR(10)), 1, 4) AS DECIMAL(4,0)) - CASE WHEN SUBSTR(CAST('2026-10-09' AS CHAR(10)), 6, 5) < SUBSTR(CAST(p.Birthday AS CHAR(10)), 6, 5) THEN 1 ELSE 0 END) AS age FROM Patient AS p WHERE p.Birthday IS NOT NULL AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.GLU >= 180 AND l.`T-CHO` < 250) ORDER BY p.ID",error -> error,"SELECT P.ID, P.SEX, JULIANDAY('2026-10-09') - JULIANDAY(P.Birthday) / 365 AS CompletedAge
+FROM Patient P
+JOIN Laboratory L ON P.ID = L.ID
+WHERE L.GLU >= 180 AND L.T-CHO < 250",False,no such column: L.T,,1.3748,327,83,stop,0.005087,"SELECT p.ID, p.SEX, julianday('2026-10-09') - julianday(p.Birthday) / 365 AS ""Completed Age""
+FROM Patient AS p
+JOIN Laboratory AS l ON p.ID = l.ID
+WHERE l.GLU >= 180 AND l.T-CHO < 250",False,no such column: l.T,,1.3209,628,79,stop,0.0060375
+467,thrombosis_prediction,challenging,"I'm preparing a case series on early renal involvement and need to size my cohort. How many patients were under age 50 on the day of a laboratory test performed between 1 January 1981 and 31 December 1986 inclusive, had a platelet count from 100 through 400 at that test, and showed proteinuria at that test? Age means completed years on the day of the test, so under 50 is strictly below 50. The platelet range is inclusive. I just need the number of patients satisfying all conditions.","A patient showed proteinuria at a test when that test's dipstick reading reports protein: a dash or zero means no protein was found, a number is the amount of protein found, TR stands for trace protein, and a reading written in percent signs is the dipstick saturated, the strongest reading.",qwen2.5:7b,"SELECT COUNT(DISTINCT p.ID) AS patient_count FROM Patient AS p JOIN Laboratory AS l ON l.ID = p.ID WHERE SUBSTR(l.Date, 1, 4) BETWEEN '1981' AND '1986' AND l.PLT BETWEEN 100 AND 400 AND p.Birthday IS NOT NULL AND (CAST(SUBSTR(l.Date, 1, 4) AS INTEGER) - CAST(SUBSTR(p.Birthday, 1, 4) AS INTEGER) - CASE WHEN SUBSTR(l.Date, 6, 5) < SUBSTR(p.Birthday, 6, 5) THEN 1 ELSE 0 END) < 50 AND l.""U-PRO"" IS NOT NULL AND l.""U-PRO"" NOT IN ('-', '0')",error -> error,"SELECT COUNT(DISTINCT L.ID) 
+FROM Laboratory L
+JOIN Patient P ON L.ID = P.ID
+WHERE JULIANDAY(L.Date) - JULIANDAY(P.Birthday) / 365 < 50
+  AND L.Date BETWEEN '1981-01-01' AND '1986-12-31'
+  AND L.PLT BETWEEN 100 AND 400
+  AND L.U-PRO IN ('-', '0', 'TR', '%')",False,no such column: L.U,,2.018,463,119,stop,0.0053935,"SELECT COUNT(DISTINCT p.ID) 
+FROM Patient AS p
+JOIN Laboratory AS l ON p.ID = l.ID
+WHERE julianday(l.Date) BETWEEN julianday('1981-01-01') AND julianday('1986-12-31')
+AND l.PLT BETWEEN 100 AND 400
+AND p.Birthday + (julianday(l.Date) - julianday(p.Birthday)) / 365 < 50
+AND l.U_PRO IN ('-', '0', 'TR', '%');",False,no such column: l.U_PRO,,2.5811,762,130,stop,0.0053828
+457,thrombosis_prediction,challenging,"For patients with at least one red-blood-cell result below 3.5 (RBC), I need a breakdown by care setting: how many patients were admitted to the hospital (+) versus followed at the outpatient clinic (-), and the average completed age of each group on 2026-10-09, rounded to one decimal place. Age means completed years on 2026-10-09.","Red-blood-cell result below 3.5 (RBC); admission status + marks a patient admitted to the hospital, - marks a patient followed at the outpatient clinic.",qwen2.5:7b,"SELECT p.Admission AS care_setting, COUNT(*) AS patient_count, ROUND(AVG(CAST(strftime('%Y','2026-10-09') AS INTEGER) - CAST(strftime('%Y', p.Birthday) AS INTEGER) - CASE WHEN strftime('%m-%d', '2026-10-09') < strftime('%m-%d', p.Birthday) THEN 1 ELSE 0 END), 1) AS average_age FROM Patient AS p WHERE p.Admission IN ('+','-') AND EXISTS (SELECT 1 FROM Laboratory AS l WHERE l.ID = p.ID AND l.RBC < 3.5) GROUP BY p.Admission ORDER BY p.Admission",mismatch -> mismatch,"SELECT 
+    Admission AS ""Care Setting"",
+    COUNT(*) AS ""Patient Count"",
+    ROUND(JULIANDAY('2026-10-09') - JULIANDAY(Birthday) / 365, 1) AS ""Average Age (Years)""
+FROM 
+    Patient 
+JOIN 
+    Laboratory ON Patient.ID = Laboratory.ID 
+WHERE 
+    RBC < 3.5
+GROUP BY 
+    Admission;",False,,3,1.666,403,98,stop,0.0047165,"SELECT 
+    SUM(CASE WHEN p.Admission = '+' THEN 1 ELSE 0 END) AS Admitted,
+    SUM(CASE WHEN p.Admission = '-' THEN 1 ELSE 0 END) AS Outpatient,
+    ROUND(AVG(julianday('2026-10-09') - julianday(p.Birthday)) / 365, 1) AS AverageAgeAdmitted,
+    ROUND(AVG(julianday('2026-10-09') - julianday(p.Birthday)) / 365, 1) AS AverageAgeOutpatient
+FROM 
+    Patient AS p
+JOIN 
+    Laboratory AS l ON p.ID = l.ID
+WHERE 
+    l.RBC < 3.5",False,,1,3.1862,702,166,stop,0.0058369
+483,toxicology,challenging,"For the carcinogenic molecules in the toxicology database, how many carbon-carbon bonds are there of each bond type (single, double, and triple)? Please give me the bond type and the corresponding count.","A molecule labelled '+' is carcinogenic. Bond types are recorded as follows: a single bond as '-', a double bond as '=', and a triple bond as '#'. A carbon-carbon bond is a bond whose two bonded atoms are both carbon.",qwen2.5:7b,"SELECT b.bond_type, COUNT(DISTINCT c.bond_id) AS bond_count FROM connected c JOIN atom a1 ON a1.atom_id = c.atom_id JOIN atom a2 ON a2.atom_id = c.atom_id2 JOIN bond b ON b.bond_id = c.bond_id JOIN molecule m ON m.molecule_id = b.molecule_id WHERE a1.element = 'c' AND a2.element = 'c' AND m.label = '+' GROUP BY b.bond_type ORDER BY b.bond_type;",error -> error,"SELECT 
+    bond.bond_type, 
+    COUNT(*) AS count
+FROM 
+    connected 
+JOIN 
+    bond ON connected.bond_id = bond.bond_id
+JOIN 
+    atom a1 ON connected.atom_id = a1.atom_id
+JOIN 
+    atom a2 ON connected.atom_id2 = a2.atom_id
+JOIN 
+    molecule ON connected.molecule_id = molecule.molecule_id
+JOIN 
+    element e1 ON a1.element = e1.element_name
+JOIN 
+    element e2 ON a2.element = e2.element_name
+WHERE 
+    e1.element_name = 'C' 
+    AND e2.element_name = 'C' 
+    AND molecule.label = '+'
+GROUP BY 
+    bond.bond_type;",False,no such column: connected.molecule_id,,2.7341,262,159,stop,0.0051894,"SELECT b.bond_type, COUNT(*) AS count
+FROM atom a
+JOIN connected c ON c.atom_id = a.atom_id
+JOIN bond b ON b.bond_id = c.bond_id
+JOIN atom a2 ON a2.atom_id = c.atom_id2
+JOIN molecule m ON m.molecule_id = a.molecule_id
+JOIN element e ON e.element_id = a.element_id
+JOIN element e2 ON e2.element_id = a2.element_id
+WHERE m.label = '+' AND (e.element_name = 'C' AND e2.element_name = 'C')
+GROUP BY b.bond_type;",False,no such column: a.element_id,,2.2797,561,128,stop,0.0047148
+468,toxicology,moderate,"Among molecules containing at least one single bond, what is the average number of oxygen atoms per molecule? Include molecules with no oxygen and round to four decimal places.",The '-' bond-type symbol denotes a single bond.,qwen2.5:7b,"WITH molecules AS ( SELECT DISTINCT molecule_id FROM bond WHERE bond_type = '-' ), oxygen AS ( SELECT molecule_id, COUNT(*) AS n FROM atom WHERE element = 'o' GROUP BY molecule_id ) SELECT ROUND(AVG(COALESCE(oxygen.n, 0)), 4) FROM molecules LEFT JOIN oxygen ON oxygen.molecule_id = molecules.molecule_id",error -> error,"SELECT 
+    ROUND(AVG(COUNT(a.element_id)), 4) AS avg_oxygen_per_molecule
+FROM 
+    atom a
+JOIN 
+    connected c ON a.atom_id = c.atom_id
+JOIN 
+    bond b ON c.bond_id = b.bond_id
+JOIN 
+    molecule m ON a.molecule_id = m.molecule_id
+WHERE 
+    b.bond_type = ' - ' 
+GROUP BY 
+    m.molecule_id
+HAVING 
+    COUNT(a.element_id) > 0
+    AND SUM(CASE WHEN e.element_name = 'O' THEN 1 ELSE 0 END) > 0;",False,no such column: a.element_id,,2.3395,214,139,stop,0.0047002,"SELECT ROUND(SUM(CASE WHEN e.element_name = 'Oxygen' THEN 1 ELSE 0 END) * 1.0 / COUNT(DISTINCT m.molecule_id), 4) AS avg_oxygen_per_molecule
+FROM molecule AS m
+JOIN bond AS b ON m.molecule_id = b.molecule_id
+JOIN connected AS c1 ON b.bond_id = c1.bond_id
+JOIN atom AS a1 ON c1.atom_id = a1.atom_id
+JOIN element AS e1 ON a1.element = e1.element_id
+JOIN connected AS c2 ON b.bond_id = c2.bond_id
+JOIN atom AS a2 ON c2.atom_id2 = a2.atom_id
+JOIN element AS e2 ON a2.element = e2.element_id
+JOIN bond AS b2 ON m.molecule_id = b2.molecule_id
+JOIN connected AS c3 ON b2.bond_id = c3.bond_id
+JOIN atom AS a3 ON c3.atom_id = a3.atom_id
+JOIN element AS e3 ON a3.element = e3.element_id
+WHERE b.bond_type = 'Single' AND (e1.element_name = 'Oxygen' OR e2.element_name = 'Oxygen' OR e3.element_name = 'Oxygen')",False,no such column: e.element_name,,4.3265,513,273,stop,0.0059014
+475,toxicology,challenging,List the distinct elements of atoms that do not participate in any bond.,,qwen2.5:7b,SELECT DISTINCT a.element FROM atom AS a WHERE a.atom_id NOT IN ( SELECT atom_id FROM connected UNION SELECT atom_id2 FROM connected ) ORDER BY a.element,mismatch -> match,"SELECT DISTINCT T1.element_name 
+FROM element AS T1 
+JOIN atom AS T2 ON T1.element_id = T2.element 
+LEFT JOIN connected AS T3 ON T2.atom_id = T3.atom_id 
+WHERE T3.bond_id IS NULL",False,,0,1.021,187,59,stop,0.0046142,SELECT DISTINCT `element` FROM atom WHERE atom_id NOT IN (SELECT atom_id FROM connected),True,,5,0.3393,488,20,stop,0.004188
+477,toxicology,challenging,"Among all atoms in molecules containing at least one single bond, what percentage are chlorine atoms? Round to four decimal places.",The '-' bond-type symbol denotes a single bond.,qwen2.5:7b,"WITH molecules AS ( SELECT DISTINCT molecule_id FROM bond WHERE bond_type = '-' ) SELECT ROUND(100.0 * SUM(CASE WHEN a.element = 'cl' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 4) FROM molecules AS m JOIN atom AS a ON a.molecule_id = m.molecule_id",error -> mismatch,"SELECT 
+    ROUND(
+        SUM(CASE 
+            WHEN e.element_name = 'Cl' THEN 1 
+            ELSE 0 
+        END) * 10000 / COUNT(*), 4
+    ) AS percentage_cl
+FROM 
+    atom a
+JOIN 
+    connected c ON a.atom_id = c.atom_id
+JOIN 
+    bond b ON c.bond_id = b.bond_id
+JOIN 
+    atom a2 ON c.atom_id2 = a2.atom_id
+JOIN 
+    element e ON a.element_id = e.element_id
+WHERE 
+    b.bond_type = ' - ';",False,no such column: a.element_id,,2.2531,206,134,stop,0.0065623,"SELECT ROUND(1.0 * COUNT(CASE WHEN e.element_name = 'Cl' THEN a.atom_id ELSE NULL END) / NULLIF(COUNT(a.atom_id), 0), 4) 
+FROM atom AS a 
+JOIN connected AS c ON a.atom_id = c.atom_id 
+JOIN bond AS b ON c.bond_id = b.bond_id 
+JOIN element AS e ON a.element = e.element_id 
+WHERE b.bond_type = '-'",False,,1,1.6138,505,95,stop,0.0053223
+472,toxicology,challenging,"Among carcinogenic molecules, what percentage contain no fluorine atoms? Round to two decimal places.",A '+' carcinogenicity label means carcinogenic.,qwen2.5:7b,"SELECT ROUND(100.0 * SUM(CASE WHEN NOT EXISTS ( SELECT 1 FROM atom AS a WHERE a.molecule_id = m.molecule_id AND a.element = 'f' ) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) FROM molecule AS m WHERE m.label = '+'",error -> error,"SELECT 
+    CAST(SUM(CASE 
+        WHEN a.element_name != 'F' THEN 1 
+        ELSE 0 
+    END) * 100.0 / COUNT(*) AS NUMERIC(5,2)) 
+FROM 
+    atom a 
+JOIN 
+    connected c ON a.atom_id = c.atom_id 
+JOIN 
+    bond b ON c.bond_id = b.bond_id 
+JOIN 
+    molecule m ON a.molecule_id = m.molecule_id 
+JOIN 
+    element e ON a.element_id = e.element_id 
+WHERE 
+    m.label = '+';",False,no such column: a.element_name,,2.2726,201,128,stop,0.0054574,"SELECT CAST(SUM(CASE WHEN a.element = 'F' THEN 0 ELSE 1 END) AS REAL) * 100 / COUNT(*) AS `percentage` 
+FROM atom AS a 
+JOIN connected AS c ON c.atom_id = a.atom_id 
+JOIN molecule AS m ON m.molecule_id = a.molecule_id 
+JOIN element AS e ON e.element_id = a.element_id 
+WHERE m.label LIKE '+%'",False,no such column: a.element_id,,1.4659,500,90,stop,0.0050568

@@ -1,0 +1,13 @@
+.venv/
+/data/*
+!/data/source.md
+__pycache__/
+*.pyc
+results/*.pid
+results/*.log
+results/*.joblib
+.env
+
+.env.*
+.streamlit/secrets.toml
+results/commands_*.json

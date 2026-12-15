@@ -1,0 +1,6 @@
+*
+!*.py
+!requirements.txt
+!databases.lock.json
+!.streamlit
+!.streamlit/config.toml

@@ -1,0 +1,24 @@
+services:
+  api:
+    build: .
+    environment:
+      OLLAMA_ENDPOINT: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/lab/data:ro
+      - ./results:/lab/results:ro
+    ports:
+      - "127.0.0.1:8765:8765"
+  dashboard:
+    build: .
+    environment:
+      ROUTER_API: http://api:8765
+    command: ["python","-m","streamlit","run","app.py","--server.address","0.0.0.0","--server.port","8517"]
+    volumes:
+      - ./data:/lab/data:ro
+      - ./results:/lab/results:ro
+    ports:
+      - "127.0.0.1:8517:8517"
+    depends_on:
+      - api
